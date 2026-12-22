@@ -1,4 +1,4 @@
-// track.js — the two festival circuits and everything geometric.
+// track.js — the three festival circuits and everything geometric.
 // A track is a closed Catmull-Rom spline through hand-placed control
 // points, resampled evenly. Progress, laps, AI steering, the minimap
 // and off-road slowdown all read from those samples, so they can never
@@ -28,6 +28,7 @@
         treeDark: '#256b41', trunk: '#7a4a2b', lantern: '#ffb84d', sky: '#ffd9a0'
       },
       ponds: [[1050, 760, 300, 190], [2050, 1400, 360, 150]],
+      weather: 'petals', theme: 'harbour',
       seed: 1234
     },
     {
@@ -51,7 +52,33 @@
         treeDark: '#163d2c', trunk: '#5c3a22', lantern: '#ffd23f', sky: '#bfe3ff'
       },
       ponds: [[1010, 800, 330, 210]],
+      weather: 'fireflies', theme: 'pine',
       seed: 987
+    },
+    {
+      id: 'bamboo',
+      name: 'Snowfall Bamboo Ridge',
+      tagline: 'A snowy chicane through the bamboo. Brake early, drift the ridge.',
+      width: 150,
+      startPoint: [1000, 1340],
+      // Long home straight, a fast eastern climb, then the ridge
+      // chicane across the top (left-right-left) and a tight western
+      // hairpin home. No shortcut: the chicane is the gamble.
+      points: [
+        [500, 1340], [1000, 1340], [1500, 1280], [1850, 1120], [2050, 850],
+        [1880, 580], [1550, 470], [1280, 620], [1020, 430], [760, 560],
+        [520, 380], [360, 640], [430, 950], [360, 1180]
+      ],
+      shortcut: null,
+      palette: {
+        grassA: '#dfe9f2', grassB: '#cfdfec', patch: '#eef5fa',
+        asphalt: '#4b5568', asphaltEdge: '#ffffff', curbA: '#e5484d', curbB: '#fff7e6',
+        centre: '#bfe3ff', water: '#a8d4e6', sand: '#cfe0ea', tree: '#2e8b6e',
+        treeDark: '#1f6b52', trunk: '#4a7a5c', lantern: '#ff9ecf', sky: '#bfe3ff'
+      },
+      ponds: [[1180, 920, 300, 180], [620, 820, 190, 130]],
+      weather: 'snow', theme: 'snow',
+      seed: 4242
     }
   ];
 
@@ -219,7 +246,8 @@
     sampled.length = dist;
     var track = {
       def: def, name: def.name, width: def.width, halfWidth: def.width / 2,
-      samples: sampled.samples, length: sampled.length, palette: def.palette
+      samples: sampled.samples, length: sampled.length, palette: def.palette,
+      weather: def.weather || 'petals', theme: def.theme || 'harbour'
     };
     if (def.shortcut) {
       var line = samplePolyline(def.shortcut.points, 13);
@@ -276,7 +304,29 @@
     ctx.stroke();
   }
 
-  function drawTree(ctx, pal, x, y, r, rng) {
+  // A bamboo cluster for the snowy ridge: green stalks with node
+  // rings and a dusting of snow on the leaves.
+  function drawBamboo(ctx, pal, x, y, r, rng) {
+    ctx.fillStyle = 'rgba(70,100,140,0.20)';
+    ctx.beginPath(); ctx.ellipse(x + r * 0.25, y + r * 0.4, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+    for (var i = 0; i < 7; i++) {
+      var a = (i / 7) * Math.PI * 2 + rng() * 0.6;
+      var bx = x + Math.cos(a) * r * 0.55, by = y + Math.sin(a) * r * 0.55;
+      ctx.strokeStyle = i % 2 ? pal.tree : pal.treeDark;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(bx, by + r * 0.5); ctx.lineTo(bx + (rng() - 0.5) * 8, by - r * 0.55); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(bx - 3, by); ctx.lineTo(bx + 3, by); ctx.stroke();
+      ctx.fillStyle = pal.tree;
+      ctx.beginPath(); ctx.ellipse(bx, by - r * 0.6, r * 0.34, r * 0.2, a, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath(); ctx.ellipse(bx - 2, by - r * 0.68, r * 0.24, r * 0.12, a, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawTree(ctx, pal, x, y, r, rng, snowy) {
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
     ctx.beginPath(); ctx.ellipse(x + r * 0.25, y + r * 0.35, r, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = pal.trunk;
@@ -290,8 +340,11 @@
     }
     ctx.fillStyle = pal.tree;
     ctx.beginPath(); ctx.arc(x - r * 0.15, y - r * 0.2, r * 0.55, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
-    ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = snowy ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.14)';
+    ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.35, r * (snowy ? 0.42 : 0.28), 0, Math.PI * 2); ctx.fill();
+    if (snowy) {
+      ctx.beginPath(); ctx.arc(x + r * 0.25, y - r * 0.1, r * 0.3, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
   function drawLanternPost(ctx, pal, x, y, rng) {
@@ -473,7 +526,8 @@
       var near = LK.nearestOnTrack(track, tx, ty);
       if (near.dist < track.halfWidth + 62) continue;
       if (track.shortcut && LK.surfaceAt(track, tx, ty).surface === 'dirt') continue;
-      if (rng() < 0.82) drawTree(ctx, pal, tx, ty, 26 + rng() * 30, rng);
+      if (def.theme === 'snow' && rng() < 0.55) drawBamboo(ctx, pal, tx, ty, 30 + rng() * 26, rng);
+      else if (rng() < 0.82) drawTree(ctx, pal, tx, ty, 26 + rng() * 30, rng, def.theme === 'snow');
       else {
         ctx.fillStyle = '#9aa3ad';
         ctx.beginPath(); ctx.ellipse(tx, ty, 16 + rng() * 16, 12 + rng() * 10, rng() * 3, 0, Math.PI * 2); ctx.fill();
@@ -496,11 +550,14 @@
         drawLanternPost(ctx, pal, s.x - track.shortcut.halfWidth - 24, s.y, rng);
       });
     }
-    // Flower confetti on the grass.
+    // Flower confetti on the grass; snow sparkle on the ridge.
+    var flecks = def.theme === 'snow'
+      ? ['#ffffff', '#cfe8ff', '#ffe9f4', '#ffffff']
+      : ['#ffd6f2', '#fff3a6', '#ffffff', '#ffb3c7'];
     for (var f = 0; f < 420; f++) {
       var fx = b.minX + rng() * canvas.width, fy = b.minY + rng() * canvas.height;
       if (LK.nearestOnTrack(track, fx, fy).dist < track.halfWidth + 8) continue;
-      ctx.fillStyle = ['#ffd6f2', '#fff3a6', '#ffffff', '#ffb3c7'][Math.floor(rng() * 4)];
+      ctx.fillStyle = flecks[Math.floor(rng() * 4)];
       ctx.beginPath(); ctx.arc(fx, fy, 2.6, 0, Math.PI * 2); ctx.fill();
     }
     return canvas;

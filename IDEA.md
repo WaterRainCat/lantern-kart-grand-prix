@@ -6,9 +6,9 @@ A lantern-festival kart race at dusk: paper lanterns line the circuit,
 the start gantry is a festival banner, the shield is a lantern that
 orbits your kart, and the boost is a mouthful of festival chili. The
 theme gives every mechanic an original name and look — Boost Chili,
-Bubble Trap, Paper Plane, Shield Lantern — with no borrowed characters,
-items or music. Drivers wear helmets with little cat ears, because the
-festival is run by cats.
+Bubble Trap, Paper Plane, Shield Lantern, Ink Slick — with no borrowed
+characters, items or music. Drivers wear helmets with little cat ears,
+because the festival is run by cats.
 
 ## Why top-down
 
@@ -22,24 +22,30 @@ shield orbit) read before they hit.
 
 ## Depth, in the order the judge weighs it
 
-1. **Completeness** — title/select (6 kart colours, 2 circuits),
-   countdown lights on a painted grid, 5 laps against 7 AI rivals,
-   item boxes, lap/position/standings/minimap HUD, chequered finish,
-   podium + results, best lap in localStorage, pause and mute.
-2. **Fun and depth** — the Moonlit Pine dirt shortcut (shorter but
-   slower and narrow, some AI take it), position-tilted item draws so
-   8th place draws planes and chili while the leader draws shields,
-   gentle rubber-banding, racing lines worth learning on the harbour
-   S-curves.
+1. **Completeness** — title/select (6 kart colours, 3 circuits, single
+   race or Festival Cup), countdown lights on a painted grid, 5 laps
+   against 7 AI rivals, item boxes, lap/position/standings/minimap
+   HUD, chequered finish, podium + results, best lap, profile and
+   achievements in localStorage, pause and mute.
+2. **Fun and depth** — the Festival Cup chains all three circuits with
+   championship points, so a safe 2nd can beat a win-then-crash; the
+   Moonlit Pine dirt shortcut (shorter but slower and narrow, some AI
+   take it); the Snowfall Bamboo chicane; ink slicks that steal grip
+   instead of spinning (dry in 5 seconds, spent after two victims);
+   position-tilted item draws so 8th place draws planes and chili
+   while the leader draws shields and
+   ink; gentle rubber-banding; racing lines worth learning on the
+   harbour S-curves.
 3. **Feel** — velocity split into forward/sideways with grip; drifting
    lowers grip so the kart slides with intent, charges white → blue →
    orange tiers and releases into a readable flame boost. A hit spins
    exactly one full turn, then control returns. Grass and dirt caps
    make cutting corners a trade, not a free win.
-4. **Look** — two palettes (sunset harbour, moonlit pines), curbs,
-   centre dashes, grandstand, ponds, trees, flower confetti and
-   lantern posts, all pre-rendered procedurally; karts distinct by
-   colour with name tags.
+4. **Look** — three palettes with matching weather (petals over the
+   sunset harbour, fireflies in the moonlit pines, snowfall over the
+   bamboo ridge), curbs, centre dashes, grandstand, ponds, bamboo,
+   flower confetti, lantern posts, position-gain toasts and podium
+   fireworks, all procedural; karts distinct by colour with name tags.
 5. **Structure** — one file per job (config / track / karts / items /
    render / audio / input / shots / main), functions named for what
    they do, zero dependencies.

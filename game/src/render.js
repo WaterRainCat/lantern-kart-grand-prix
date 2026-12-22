@@ -57,7 +57,9 @@
     ctx.translate(kart.x, kart.y);
     ctx.scale(scale || 1, scale || 1);
     var driftYaw = kart.drifting ? kart.driftDir * 0.38 : 0;
-    ctx.rotate(kart.angle + driftYaw + kart.steerVisual * 0.06);
+    // On ink the whole kart fishtails while it slides.
+    var slideYaw = kart.slideTime > 0 ? Math.sin(time * 16 + kart.racerIndex * 2) * 0.34 : 0;
+    ctx.rotate(kart.angle + driftYaw + slideYaw + kart.steerVisual * 0.06);
 
     ctx.fillStyle = 'rgba(0,0,0,0.30)';
     ctx.beginPath(); ctx.ellipse(3, 7, 34, 22, 0, 0, Math.PI * 2); ctx.fill();
@@ -227,6 +229,36 @@
     ctx.restore();
   }
 
+  // Ink slick: a glossy dark puddle with a rainbow sheen and ink
+  // droplets, wide enough to read as a hazard at racing speed.
+  function drawInkSlick(ctx, trap, time) {
+    var dry = trap.age > 3.5 ? Math.max(0.25, 1 - (trap.age - 3.5) / 1.5) : 1;
+    ctx.save();
+    ctx.translate(trap.x, trap.y);
+    ctx.rotate(trap.phase);
+    ctx.globalAlpha = dry;
+    ctx.fillStyle = 'rgba(24,16,48,0.88)';
+    [[0, 0, 36, 25], [-24, 10, 19, 13], [26, -8, 21, 14], [11, 15, 16, 11]].forEach(function (blob) {
+      ctx.beginPath();
+      ctx.ellipse(blob[0], blob[1], blob[2], blob[3], 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    var sheen = ctx.createLinearGradient(-36, -16, 36, 16);
+    sheen.addColorStop(0, 'rgba(127,216,255,0.0)');
+    sheen.addColorStop(0.45, 'rgba(127,216,255,0.38)');
+    sheen.addColorStop(0.62, 'rgba(255,158,207,0.38)');
+    sheen.addColorStop(1, 'rgba(255,210,63,0.0)');
+    ctx.fillStyle = sheen;
+    ctx.beginPath(); ctx.ellipse(0, 0, 36, 25, 0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.ellipse(-13, -8, 9, 3.6, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(24,16,48,0.9)';
+    [[-45, -15, 4], [47, 11, 5], [32, 24, 3.2], [-36, 23, 3.6]].forEach(function (drop) {
+      ctx.beginPath(); ctx.arc(drop[0], drop[1], drop[2], 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+
   function drawPaperPlane(ctx, plane, time) {
     ctx.save();
     ctx.translate(plane.x, plane.y);
@@ -306,6 +338,22 @@
       ctx.fillStyle = '#7a3a00';
       ctx.fillRect(-7, -19, 14, 5);
       ctx.fillRect(-7, 16, 14, 5);
+    } else if (key === 'slick') {
+      // Ink bottle tipping a glossy puddle.
+      ctx.fillStyle = 'rgba(24,16,48,0.92)';
+      ctx.beginPath(); ctx.ellipse(2, 16, 20, 9, 0.15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(127,216,255,0.5)';
+      ctx.beginPath(); ctx.ellipse(-4, 13, 9, 3.4, -0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.rotate(0.7);
+      ctx.fillStyle = '#3a2b5c';
+      roundRect(ctx, -11, -24, 22, 26, 6); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 2;
+      roundRect(ctx, -11, -24, 22, 26, 6); ctx.stroke();
+      ctx.fillStyle = '#ffc857';
+      ctx.fillRect(-7, -30, 14, 7);
+      ctx.fillStyle = '#fff7e6';
+      ctx.beginPath(); ctx.arc(0, -11, 5.5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   };
@@ -372,7 +420,10 @@
     ctx.drawImage(G.track.canvas, G.track.bounds.minX, G.track.bounds.minY);
 
     G.boxes.forEach(function (box) { drawItemBox(ctx, box, G.time); });
-    G.traps.forEach(function (trap) { drawBubbleTrap(ctx, trap, G.time); });
+    G.traps.forEach(function (trap) {
+      if (trap.kind === 'slick') drawInkSlick(ctx, trap, G.time);
+      else drawBubbleTrap(ctx, trap, G.time);
+    });
 
     // Particles under the karts, then karts in y order for depth.
     G.particles.forEach(function (p) {
@@ -420,6 +471,44 @@
       }
     });
     ctx.restore();
+
+    // Weather, screen-space and deterministic from the clock:
+    // snowfall on the bamboo ridge, drifting petals at the harbour,
+    // fireflies in the pines. Pure atmosphere — grip is unchanged.
+    (function drawWeather() {
+      var kind = G.track.weather;
+      var count = kind === 'snow' ? 130 : kind === 'petals' ? 46 : 60;
+      for (var i = 0; i < count; i++) {
+        var seedA = Math.abs(Math.sin(i * 127.1) * 43758.5453) % 1;
+        var seedB = Math.abs(Math.sin(i * 311.7) * 12543.123) % 1;
+        var speed = kind === 'snow' ? 46 + seedB * 60 : kind === 'petals' ? 26 + seedB * 30 : 9 + seedB * 12;
+        var wx = (seedA * 1400 + G.time * (kind === 'fireflies' ? Math.sin(G.time * 0.7 + i) * 14 : 22 + seedB * 26)) % 1360 - 40;
+        var wy = (seedB * 820 + G.time * speed) % 800 - 40;
+        if (kind === 'snow') {
+          ctx.globalAlpha = 0.55 + seedA * 0.45;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(wx + Math.sin(G.time * 1.6 + i * 1.7) * 16, wy, 1.8 + seedB * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (kind === 'petals') {
+          ctx.globalAlpha = 0.75;
+          ctx.fillStyle = i % 3 ? '#ffd6f2' : '#ffb3c7';
+          ctx.save();
+          ctx.translate(wx + Math.sin(G.time * 2 + i) * 20, wy);
+          ctx.rotate(G.time * 1.8 + i);
+          ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else {
+          var glow = 0.35 + 0.65 * Math.abs(Math.sin(G.time * 1.4 + i * 2.3));
+          ctx.globalAlpha = glow * 0.9;
+          ctx.fillStyle = '#ffe98a';
+          ctx.beginPath(); ctx.arc(wx, wy, 2.4, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = glow * 0.22;
+          ctx.beginPath(); ctx.arc(wx, wy, 7.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    })();
 
     // Boost speed-lines vignette.
     var player = G.karts.find(function (k) { return k.isPlayer; });
@@ -499,6 +588,14 @@
       ctx.beginPath(); ctx.arc(240 + lap * 17, 42, 6, 0, Math.PI * 2); ctx.fill();
     }
 
+    // Festival Cup round + your points, under the lap panel.
+    if (G.cup) {
+      panel(ctx, 18, 122, 276, 40, 'rgba(66,42,110,0.82)');
+      text(ctx, '★ CUP ROUND ' + (G.cup.round + 1) + ' / ' + LK.TRACK_DEFS.length +
+        '  ·  ' + (G.cup.points[0] || 0) + ' pts',
+        156, 143, 17, '#ffd6f2', 'center', 900);
+    }
+
     // Position and live standings, top right.
     panel(ctx, 992, 16, 270, 206);
     outlinedText(ctx, LK.ordinal(player.position), 1062, 54, 52, '#ffd23f');
@@ -549,6 +646,20 @@
       text(ctx, 'DRIFT', 1218, 686, 12, '#fff7e6', 'center', 900);
     }
 
+    // Position-change toast beside the standings.
+    if (G.posToastTime > 0 && G.posToast) {
+      var pop = 1 + Math.max(0, G.posToastTime - 1.35) * 0.9;
+      ctx.save();
+      ctx.translate(1127, 300);
+      ctx.scale(pop, pop);
+      ctx.globalAlpha = LK.clamp(G.posToastTime, 0, 1);
+      panel(ctx, -118, -21, 236, 42,
+        G.posToastGood ? 'rgba(38,92,52,0.88)' : 'rgba(110,42,52,0.88)');
+      text(ctx, G.posToast, 0, 1, 21, '#ffffff', 'center', 900);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+
     // Centre banner (lap calls, item hits, wrong way).
     if (G.bannerTime > 0 && G.banner) {
       var alpha = LK.clamp(G.bannerTime, 0, 1);
@@ -582,9 +693,13 @@
 
   // ---------- title / select screen ----------
   LK.TITLE_LAYOUT = {
-    swatchY: 252, swatchSize: 62, swatchGap: 92,
-    cardY: 348, cardW: 512, cardH: 158, cardX: [104, 664],
-    startButton: { x: 460, y: 540, w: 360, h: 66 }
+    swatchY: 238, swatchSize: 62, swatchGap: 92,
+    cardY: 330, cardW: 392, cardH: 146, cardX: [40, 444, 848],
+    modeButtons: [
+      { id: 'single', label: 'SINGLE RACE', x: 362, y: 488, w: 240, h: 40 },
+      { id: 'cup', label: '★ FESTIVAL CUP · 3 CIRCUITS', x: 618, y: 488, w: 300, h: 40 }
+    ],
+    startButton: { x: 460, y: 538, w: 360, h: 60 }
   };
 
   function drawTrackCard(ctx, G, def, track, x, y, selected) {
@@ -597,8 +712,8 @@
     }
     // Mini circuit outline from the real samples.
     var b = track.bounds;
-    var scale = Math.min(196 / (b.maxX - b.minX), 128 / (b.maxY - b.minY));
-    var ox = x + 112 - (b.minX + b.maxX) / 2 * scale;
+    var scale = Math.min(128 / (b.maxX - b.minX), 116 / (b.maxY - b.minY));
+    var ox = x + 76 - (b.minX + b.maxX) / 2 * scale;
     var oy = y + L.cardH / 2 - (b.minY + b.maxY) / 2 * scale;
     ctx.strokeStyle = '#fff7e6';
     ctx.lineWidth = 6;
@@ -624,20 +739,28 @@
         ctx.setLineDash([]);
       });
     }
-    text(ctx, def.name, x + 228, y + 42, 27, selected ? '#ffd23f' : '#fff7e6', 'left', 900);
-    // Wrap the tagline by hand into two short lines.
+    // Circuit name wraps onto two lines in the narrower card.
+    var nameWords = def.name.split(' ');
+    var nameLine1 = nameWords.slice(0, 2).join(' ');
+    var nameLine2 = nameWords.slice(2).join(' ');
+    text(ctx, nameLine1, x + 152, y + 34, 24, selected ? '#ffd23f' : '#fff7e6', 'left', 900);
+    if (nameLine2) text(ctx, nameLine2, x + 152, y + 62, 24, selected ? '#ffd23f' : '#fff7e6', 'left', 900);
+    // Wrap the tagline by hand into short lines.
     var words = def.tagline.split(' ');
     var line = '', lines = [];
     words.forEach(function (word) {
-      if ((line + ' ' + word).length > 34) { lines.push(line); line = word; }
+      if ((line + ' ' + word).length > 27) { lines.push(line); line = word; }
       else line = line ? line + ' ' + word : word;
     });
     lines.push(line);
     lines.slice(0, 3).forEach(function (ln, i) {
-      text(ctx, ln, x + 228, y + 78 + i * 24, 18, 'rgba(255,247,230,0.88)', 'left', 600);
+      text(ctx, ln, x + 152, y + 92 + i * 20, 15.5, 'rgba(255,247,230,0.88)', 'left', 600);
     });
     if (def.shortcut) {
-      text(ctx, '★ dirt shortcut', x + 228, y + L.cardH - 20, 16, '#d9a45c', 'left', 900);
+      text(ctx, '★ dirt shortcut', x + 20, y + L.cardH - 16, 15, '#d9a45c', 'left', 900);
+    }
+    if (def.weather === 'snow') {
+      text(ctx, '❄ snowfall', x + 20, y + L.cardH - 16, 15, '#bfe3ff', 'left', 900);
     }
   }
 
@@ -656,13 +779,20 @@
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, LK.VIEW_W, LK.VIEW_H);
 
-    outlinedText(ctx, 'LANTERN KART', 640, 66, 72, '#ffd23f');
-    outlinedText(ctx, 'GRAND PRIX', 640, 132, 52, '#ff8a5c');
-    text(ctx, 'Eight karts, five laps, one festival night. Grab a box, drift the bends, cross first!',
-      640, 178, 21, '#fff7e6', 'center', 600);
+    outlinedText(ctx, 'LANTERN KART', 640, 60, 68, '#ffd23f');
+    outlinedText(ctx, 'GRAND PRIX', 640, 122, 50, '#ff8a5c');
+    text(ctx, 'Eight karts, five laps, three festival circuits. Grab a box, drift the bends, cross first!',
+      640, 164, 20, '#fff7e6', 'center', 600);
+    // Saved profile: races, wins, cups and achievement stars.
+    if (G.profile && G.profile.races > 0) {
+      text(ctx, '★ ' + G.profile.achievements.length + ' / ' + LK.ACHIEVEMENTS.length +
+        ' achievements · ' + G.profile.wins + ' wins · ' + G.profile.cups + ' cups · ' +
+        G.profile.races + ' races',
+        1252, 34, 17, '#ffd6f2', 'right', 800);
+    }
 
     var L = LK.TITLE_LAYOUT;
-    text(ctx, 'YOUR KART', 640, L.swatchY - 44, 17, 'rgba(255,247,230,0.85)', 'center', 900);
+    text(ctx, 'YOUR KART', 640, L.swatchY - 52, 16, 'rgba(255,247,230,0.85)', 'center', 900);
     var totalW = LK.PLAYER_COLOURS.length * L.swatchGap;
     LK.PLAYER_COLOURS.forEach(function (colour, i) {
       var cx = 640 - totalW / 2 + L.swatchGap / 2 + i * L.swatchGap;
@@ -685,7 +815,20 @@
     text(ctx, LK.PLAYER_COLOURS[G.colourIndex].label, 640, L.swatchY + 58, 18, '#ffd23f', 'center', 900);
 
     LK.TRACK_DEFS.forEach(function (def, i) {
-      drawTrackCard(ctx, G, def, G.tracks[i], L.cardX[i], L.cardY, i === G.trackIndex);
+      drawTrackCard(ctx, G, def, G.tracks[i], L.cardX[i], L.cardY,
+        i === G.trackIndex && !G.cupMode);
+    });
+
+    // Mode toggle: one circuit, or the three-circuit Festival Cup.
+    L.modeButtons.forEach(function (button) {
+      var active = (button.id === 'cup') === !!G.cupMode;
+      ctx.fillStyle = active ? 'rgba(138,47,94,0.95)' : 'rgba(23,18,51,0.72)';
+      roundRect(ctx, button.x, button.y, button.w, button.h, 20); ctx.fill();
+      ctx.strokeStyle = active ? '#ffd23f' : 'rgba(255,190,92,0.5)';
+      ctx.lineWidth = active ? 3.2 : 2;
+      roundRect(ctx, button.x, button.y, button.w, button.h, 20); ctx.stroke();
+      text(ctx, button.label, button.x + button.w / 2, button.y + button.h / 2 + 1,
+        18, active ? '#ffffff' : 'rgba(255,247,230,0.85)', 'center', 900);
     });
 
     var btn = L.startButton;
@@ -698,18 +841,18 @@
     ctx.strokeStyle = '#ffd23f';
     ctx.lineWidth = 3.4;
     roundRect(ctx, -btn.w / 2, -btn.h / 2, btn.w, btn.h, 18); ctx.stroke();
-    outlinedText(ctx, 'START RACE  ▶', 0, 2, 34, '#ffffff');
+    outlinedText(ctx, G.cupMode ? 'START CUP  ▶' : 'START RACE  ▶', 0, 2, 32, '#ffffff');
     ctx.restore();
 
     // Item legend so the tools read before the first box.
-    var legendX = 640 - (LK.ITEM_KEYS.length * 240) / 2;
+    var legendX = 640 - (LK.ITEM_KEYS.length * 238) / 2;
     LK.ITEM_KEYS.forEach(function (key, i) {
-      var lx = legendX + i * 240 + 30;
-      LK.drawItemIcon(ctx, key, lx, 648, 40);
-      text(ctx, LK.ITEMS[key].label, lx + 32, 648, 17, '#fff7e6', 'left', 800);
+      var lx = legendX + i * 238 + 26;
+      LK.drawItemIcon(ctx, key, lx, 634, 38);
+      text(ctx, LK.ITEMS[key].label, lx + 30, 634, 16.5, '#fff7e6', 'left', 800);
     });
-    text(ctx, 'Arrows / WASD drive · Space use item · Shift drift · P pause · M mute · Enter start',
-      640, 692, 17, 'rgba(255,247,230,0.85)', 'center', 600);
+    text(ctx, 'Arrows / WASD drive · Space use item · Shift drift · C cup mode · P pause · M mute · Enter start',
+      640, 678, 16.5, 'rgba(255,247,230,0.85)', 'center', 600);
   };
 
   // ---------- countdown, pause, finish ----------
@@ -745,8 +888,10 @@
       ctx.scale(scale, scale);
       outlinedText(ctx, String(Math.max(1, number)), 0, 0, 150, '#ffd23f');
       ctx.restore();
-      outlinedText(ctx, G.track.name + '  ·  ' + LK.TOTAL_LAPS + ' laps  ·  8 karts',
-        640, 638, 30, '#fff7e6');
+      outlinedText(ctx, (G.cup ? '★ CUP ROUND ' + (G.cup.round + 1) + ' / ' +
+          LK.TRACK_DEFS.length + '  ·  ' : '') +
+          G.track.name + '  ·  ' + LK.TOTAL_LAPS + ' laps  ·  8 karts',
+        640, 638, 26, '#fff7e6');
       text(ctx, 'Hold ↑ to launch. First item boxes are just past the finish line!',
         640, 670, 19, 'rgba(255,247,230,0.9)', 'center', 600);
     } else {
@@ -798,14 +943,31 @@
     ctx.fillStyle = 'rgba(16,10,40,0.58)';
     ctx.fillRect(0, 0, LK.VIEW_W, LK.VIEW_H);
     var player = G.karts.find(function (k) { return k.isPlayer; });
-    var headline = player.position === 1 ? 'YOU WIN THE GRAND PRIX!'
+    var cupFinal = G.cup && G.cup.round >= LK.TRACK_DEFS.length - 1;
+    var champion = cupFinal && LK.cupChampion ? LK.cupChampion() : null;
+    var headline = champion
+      ? (champion.isPlayer ? '★ CUP CHAMPION! ★' : champion.name + ' wins the Festival Cup')
+      : G.cup ? 'Cup round ' + (G.cup.round + 1) + ' — ' + LK.ordinal(player.position) + ' place!'
+      : player.position === 1 ? 'YOU WIN THE GRAND PRIX!'
       : player.position <= 3 ? 'On the podium — ' + LK.ordinal(player.position) + ' place!'
       : 'Finished ' + LK.ordinal(player.position) + ' of ' + LK.RACER_COUNT;
-    outlinedText(ctx, headline, 640, 64, 54, '#ffd23f');
+    outlinedText(ctx, headline, 640, 58, 50, '#ffd23f');
     text(ctx, G.track.name + ' · your time ' + LK.formatTime(player.finishTime) +
       ' · best lap ' + LK.formatTime(player.bestLap) +
       (G.bestLapStored ? ' · track best ' + LK.formatTime(G.bestLapStored) : ''),
-      640, 112, 21, '#fff7e6', 'center', 600);
+      640, 104, 20, '#fff7e6', 'center', 600);
+    if (G.newAchievements && G.newAchievements.length) {
+      text(ctx, '★ Unlocked: ' + G.newAchievements.map(function (a) { return a.label; }).join('  ·  '),
+        640, 132, 18, '#ffd6f2', 'center', 900);
+    }
+
+    if (cupFinal && champion) {
+      // The podium below is this race's top three; the champion is
+      // decided on total cup points and may not be standing on it.
+      text(ctx, 'Podium: this race’s top three · Cup champion: ' + champion.name +
+        ' (' + (G.cup.points[champion.racerIndex] || 0) + ' pts)',
+        436, 168, 18, 'rgba(255,247,230,0.92)', 'center', 700);
+    }
 
     // Podium: 2nd, 1st, 3rd blocks with the karts parked on top.
     var order = [1, 0, 2];
@@ -838,11 +1000,17 @@
         bx + 92, baseY + 24, 18, 'rgba(255,247,230,0.9)', 'center', 600);
     });
 
-    // Full results table.
+    // Full results table. In the cup it carries championship points
+    // (this race's haul and the running total) and sorts by total
+    // points in every round, so the championship leader reads first.
     panel(ctx, 772, 150, 430, 426, 'rgba(23,18,51,0.88)');
-    text(ctx, 'RESULTS', 796, 184, 24, '#ffd23f', 'left', 900);
-    text(ctx, 'TIME', 1178, 184, 16, 'rgba(255,247,230,0.7)', 'right', 800);
-    G.standings.forEach(function (kart, i) {
+    text(ctx, cupFinal ? '★ FINAL CUP STANDINGS'
+      : G.cup ? '★ CUP STANDINGS · ROUND ' + (G.cup.round + 1) + ' / ' + LK.TRACK_DEFS.length
+      : 'RESULTS', 796, 184, 22, '#ffd23f', 'left', 900);
+    text(ctx, G.cup ? 'PTS' : 'TIME', 1178, 184, 16, 'rgba(255,247,230,0.7)', 'right', 800);
+    var tableRows = G.standings.slice();
+    if (G.cup && LK.cupRowCompare) tableRows.sort(LK.cupRowCompare(G.cup));
+    tableRows.forEach(function (kart, i) {
       var ry = 226 + i * 43;
       if (kart.isPlayer) {
         ctx.fillStyle = 'rgba(255,210,63,0.2)';
@@ -856,8 +1024,14 @@
       ctx.stroke();
       text(ctx, kart.name + (kart.isPlayer ? ' (you)' : ''), 868, ry, 23,
         kart.isPlayer ? '#ffd23f' : '#fff7e6', 'left', 800);
-      text(ctx, resultText(G, kart),
-        1178, ry, 20, 'rgba(255,247,230,0.92)', 'right', 600);
+      if (G.cup) {
+        var haul = G.cup.lastPoints ? (G.cup.lastPoints[kart.racerIndex] || 0) : 0;
+        text(ctx, '+' + haul + '  →  ' + (G.cup.points[kart.racerIndex] || 0),
+          1178, ry, 20, kart.isPlayer ? '#ffd6f2' : 'rgba(255,247,230,0.92)', 'right', 800);
+      } else {
+        text(ctx, resultText(G, kart),
+          1178, ry, 20, 'rgba(255,247,230,0.92)', 'right', 600);
+      }
     });
 
     LK.FINISH_BUTTONS.forEach(function (button) {
@@ -866,8 +1040,14 @@
       ctx.strokeStyle = '#ffd23f';
       ctx.lineWidth = 2.6;
       roundRect(ctx, button.x, button.y, button.w, button.h, 15); ctx.stroke();
-      text(ctx, button.label, button.x + button.w / 2, button.y + button.h / 2 + 1,
-        25, '#ffffff', 'center', 900);
+      var label = button.label;
+      if (button.id === 'again' && G.cup) {
+        label = G.cup.round < LK.TRACK_DEFS.length - 1
+          ? 'Next: ' + LK.TRACK_DEFS[G.cup.round + 1].name.split(' ').slice(0, 2).join(' ') + ' ▶'
+          : 'Race the cup again';
+      }
+      text(ctx, label, button.x + button.w / 2, button.y + button.h / 2 + 1,
+        23, '#ffffff', 'center', 900);
     });
   };
 

@@ -1,7 +1,8 @@
 // items.js — festival items: boxes, the draw table, and every effect.
 // Boost Chili (flame boost), Bubble Trap (dropped spinner), Paper
-// Plane (homing hit on the kart ahead) and Shield Lantern (eats one
-// hit). The draw table tilts by position, so items make comebacks:
+// Plane (homing hit on the kart ahead), Shield Lantern (eats one
+// hit) and Ink Slick (a lingering puddle that steals all grip).
+// The draw table tilts by position, so items make comebacks:
 // leaders mostly draw defence, trailing racers draw speed and planes.
 (function () {
   'use strict';
@@ -20,10 +21,11 @@
   function drawWeights(position) {
     var t = (position - 1) / (LK.RACER_COUNT - 1); // 0 leader, 1 last
     return {
-      chili: 16 + 34 * t,
-      bubble: 34 - 14 * t,
-      plane: 6 + 34 * t,
-      shield: 34 - 16 * t
+      chili: 14 + 30 * t,
+      bubble: 26 - 10 * t,
+      plane: 6 + 30 * t,
+      shield: 30 - 14 * t,
+      slick: 18 - 6 * t
     };
   }
 
@@ -46,7 +48,7 @@
 
   // Apply one hit: a shield lantern pops and saves you, otherwise you
   // spin exactly once (karts.js owns the spin itself).
-  LK.hitKart = function (G, kart, sourceLabel) {
+  LK.hitKart = function (G, kart, sourceLabel, owner) {
     if (kart.spinTime > 0 || kart.finished) return false;
     if (kart.shield) {
       kart.shield = false;
@@ -56,9 +58,41 @@
       return true;
     }
     LK.spinKart(G, kart);
+    if (owner && owner.isPlayer && !kart.isPlayer && G.raceStats) G.raceStats.hitsCaused++;
     if (kart.isPlayer) {
       LK.audio.hit();
       G.banner = sourceLabel || 'You spun out!';
+      G.bannerTime = 1.6;
+    }
+    return true;
+  };
+
+  // Ink does not spin you — it steals grip for a beat, so the kart
+  // slides wide and steering goes vague. A shield lantern still
+  // eats it. The puddle stays briefly for one more kart, then dries.
+  LK.applySlick = function (G, kart, owner) {
+    if (kart.spinTime > 0 || kart.finished || kart.slideTime > 0) return false;
+    if (kart.shield) {
+      kart.shield = false;
+      kart.shieldPop = 0.5;
+      kart.slickCooldown = 2.5;
+      LK.spawnBurst(G, kart.x, kart.y, '#ffc857', 22, 190);
+      if (kart.isPlayer) { LK.audio.shieldPop(); G.banner = 'Shield lantern ate the ink!'; G.bannerTime = 1.6; }
+      return true;
+    }
+    kart.slideTime = 1.4;
+    kart.slickCooldown = 3.2;
+    kart.drifting = false;
+    kart.driftCharge = 0;
+    kart.driftTier = 0;
+    LK.spawnBurst(G, kart.x, kart.y, '#3a2b5c', 20, 170);
+    if (owner && owner.isPlayer && !kart.isPlayer && G.raceStats) {
+      G.raceStats.hitsCaused++;
+      G.raceStats.inkHits++;
+    }
+    if (kart.isPlayer) {
+      LK.audio.splat();
+      G.banner = 'Ink slick! No grip!';
       G.bannerTime = 1.6;
     }
     return true;
@@ -73,12 +107,13 @@
       kart.boostPower = 1;
       LK.spawnBurst(G, kart.x, kart.y, '#ff5a3c', 18, 160);
       if (kart.isPlayer) LK.audio.boost();
-    } else if (key === 'bubble') {
+    } else if (key === 'bubble' || key === 'slick') {
       var back = 44;
       G.traps.push({
+        kind: key,
         x: kart.x - Math.cos(kart.angle) * back,
         y: kart.y - Math.sin(kart.angle) * back,
-        owner: kart, age: 0, phase: G.rng() * 6
+        owner: kart, age: 0, phase: G.rng() * 6, hits: 0
       });
       if (kart.isPlayer) LK.audio.drop();
     } else if (key === 'plane') {
@@ -138,21 +173,41 @@
       }
     });
 
-    // Bubble traps arm after a beat and never bite their owner early.
+    // Traps arm after a beat and never bite their owner early.
+    // A bubble pops on its victim; an ink slick is a brief hazard,
+    // not a roadblock: it dries after 5 s and is spent once it has
+    // caught two karts (a shield eating it counts), so one puddle
+    // cannot slide half the field lap after lap. The first victim
+    // splashes it thin, so it needs 2.2 s to settle before it can
+    // catch anyone else — the kart right behind gets through.
+    // Each kart also gets a cooldown against chain-slides.
     G.traps = G.traps.filter(function (trap) {
       trap.age += dt;
       if (trap.age < 0.7) return true;
+      var slick = trap.kind === 'slick';
+      var radius = slick ? 30 : 34;
+      if (slick && trap.age < (trap.armAt || 0)) return trap.age < 5;
       for (var i = 0; i < G.karts.length; i++) {
         var kart = G.karts[i];
         if (kart === trap.owner && trap.age < 4) continue;
+        if (slick && kart.slickCooldown > 0) continue;
         var dx = kart.x - trap.x, dy = kart.y - trap.y;
-        if (dx * dx + dy * dy < 34 * 34) {
-          LK.spawnBurst(G, trap.x, trap.y, '#7fd8ff', 20, 170);
-          LK.hitKart(G, kart, 'Bubble trap! You spun once.');
-          return false;
+        if (dx * dx + dy * dy < radius * radius) {
+          if (slick) {
+            if (LK.applySlick(G, kart, trap.owner)) {
+              trap.hits = (trap.hits || 0) + 1;
+              if (trap.hits >= 2) return false;
+              trap.armAt = trap.age + 2.2;
+              return trap.age < 5;
+            }
+          } else {
+            LK.spawnBurst(G, trap.x, trap.y, '#7fd8ff', 20, 170);
+            LK.hitKart(G, kart, 'Bubble trap! You spun once.', trap.owner);
+            return false;
+          }
         }
       }
-      return trap.age < 40;
+      return trap.age < (slick ? 5 : 40);
     });
 
     // Paper planes home on the kart that was ahead when thrown; if it
@@ -175,7 +230,7 @@
         var dx = kart.x - plane.x, dy = kart.y - plane.y;
         if (dx * dx + dy * dy < 36 * 36) {
           LK.spawnBurst(G, plane.x, plane.y, '#fff7e6', 18, 160);
-          LK.hitKart(G, kart, 'Paper plane hit! You spun once.');
+          LK.hitKart(G, kart, 'Paper plane hit! You spun once.', plane.owner);
           return false;
         }
       }

@@ -66,9 +66,29 @@
     plane:  { label: 'Paper Plane',    short: 'PLANE',  colour: '#fff7e6', weight: 22,
               blurb: 'A homing paper plane that hunts the kart ahead of you.' },
     shield: { label: 'Shield Lantern', short: 'SHIELD', colour: '#ffc857', weight: 22,
-              blurb: 'A paper lantern orbits you and eats one hit.' }
+              blurb: 'A paper lantern orbits you and eats one hit.' },
+    slick:  { label: 'Ink Slick',      short: 'INK',    colour: '#3a2b5c', weight: 20,
+              blurb: 'Spill festival ink: karts through it slide with no grip.' }
   };
-  LK.ITEM_KEYS = ['chili', 'bubble', 'plane', 'shield'];
+  LK.ITEM_KEYS = ['chili', 'bubble', 'plane', 'shield', 'slick'];
+
+  // Festival Cup: all three circuits back to back, points per race
+  // by finishing position. Consistency beats one lucky win.
+  LK.CUP_POINTS = [15, 12, 9, 7, 5, 3, 2, 1];
+
+  // Achievements kept in localStorage with the profile (races, wins,
+  // podiums, cups). Checked once per finish in main.js; the finish
+  // screen announces anything newly unlocked.
+  LK.ACHIEVEMENTS = [
+    { id: 'first-finish', label: 'First Finish',  blurb: 'Cross the line for the first time.' },
+    { id: 'podium',       label: 'Podium Cat',    blurb: 'Finish in the top three.' },
+    { id: 'winner',       label: 'Grand Prix Winner', blurb: 'Win a race outright.' },
+    { id: 'clean',        label: 'Clean Whiskers', blurb: 'Finish a race without spinning once.' },
+    { id: 'shortcut',     label: 'Shortcut Gambler', blurb: 'Take the dirt shortcut and finish.' },
+    { id: 'drift-star',   label: 'Drift Star',    blurb: 'Release three drift boosts in one race.' },
+    { id: 'ink-master',   label: 'Ink Master',    blurb: 'Catch a rival with your ink slick.' },
+    { id: 'cup-champion', label: 'Cup Champion',  blurb: 'Win the three-circuit Festival Cup.' }
+  ];
 
   // Deterministic little RNG so screenshot scenes and decoration
   // scatter are identical on every load (mulberry32).

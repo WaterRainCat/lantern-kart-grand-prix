@@ -180,4 +180,15 @@
     });
   };
   LK.audio.click = function () { if (ready()) tone(660, now(), 0.08, 'triangle', 0.12); };
+  LK.audio.splat = function () {
+    if (!ready()) return;
+    noiseBurst(0.28, 0.2, 500);
+    tone(240, now(), 0.35, 'sine', 0.14, 70);
+  };
+  // Little two-note chirp when the player gains a place.
+  LK.audio.positionUp = function () {
+    if (!ready()) return;
+    tone(783.99, now(), 0.12, 'triangle', 0.13);
+    tone(1174.66, now() + 0.08, 0.18, 'triangle', 0.13);
+  };
 })();

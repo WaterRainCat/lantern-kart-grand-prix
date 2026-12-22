@@ -33,6 +33,7 @@
         item: null, itemFlash: 0, shield: false, shieldPop: 0,
         boostTime: 0, boostPower: 0,
         spinTime: 0, spinAngle: 0,
+        slideTime: 0, slickCooldown: 0,
         drifting: false, driftDir: 0, driftCharge: 0, driftTier: 0,
         surface: 'asphalt', prevSurface: 'asphalt',
         finished: false, finishTime: null, resetCount: 0,
@@ -60,6 +61,7 @@
     kart.driftCharge = 0;
     kart.driftTier = 0;
     kart.boostTime = 0;
+    if (kart.isPlayer && G.raceStats) G.raceStats.spins++;
     LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 16, 150);
   };
 
@@ -175,7 +177,7 @@
       var use = false;
       if (kart.item === 'shield') use = true;
       else if (kart.item === 'plane') use = ahead && ahead.progress - kart.progress < 850;
-      else if (kart.item === 'bubble') use = (behind && kart.progress - behind.progress < 260) || ai.itemDelay < -3;
+      else if (kart.item === 'bubble' || kart.item === 'slick') use = (behind && kart.progress - behind.progress < 260) || ai.itemDelay < -3;
       else if (kart.item === 'chili') use = bend < 0.35 || ai.itemDelay < -2;
       if (use && ai.itemDelay <= 0) {
         LK.useItem(G, kart);
@@ -208,9 +210,17 @@
       var speedFactor = LK.clamp(Math.abs(forward) / 150, 0, 1);
       var reverseSign = forward < -8 ? -1 : 1;
 
+      // Ink slide: grip and steering authority collapse for a beat.
+      // The kart keeps its momentum and slides wide — recoverable,
+      // but the racing line is gone until the tyres bite again.
+      var sliding = kart.slideTime > 0;
+      if (sliding && G.rng() < 0.7) {
+        LK.spawnSmoke(G, kart.x - cos * 18, kart.y - sin * 18, 'rgba(58,43,92,0.75)');
+      }
+
       // Drift: hold Shift while steering at speed. Charge builds in
       // tiers (white, blue, orange smoke); releasing fires the boost.
-      var wantDrift = controls.drift && Math.abs(controls.steer) > 0.25 && forward > 185;
+      var wantDrift = !sliding && controls.drift && Math.abs(controls.steer) > 0.25 && forward > 185;
       if (wantDrift && !kart.drifting) {
         kart.drifting = true;
         kart.driftDir = controls.steer > 0 ? 1 : -1;
@@ -221,6 +231,7 @@
           if (kart.driftTier > 0) {
             kart.boostTime = Math.max(kart.boostTime, 0.5 + kart.driftTier * 0.45);
             kart.boostPower = 0.72 + kart.driftTier * 0.28;
+            if (kart.isPlayer && G.raceStats) G.raceStats.driftBoosts++;
             LK.spawnBurst(G, kart.x, kart.y, kart.driftTier > 1 ? '#ff8a3d' : '#7fd8ff', 16, 150);
             if (kart.isPlayer) LK.audio.boost();
           }
@@ -240,7 +251,8 @@
         }
       }
       if (!kart.drifting) {
-        kart.angle += controls.steer * K.steerRate * speedFactor * reverseSign * dt;
+        kart.angle += controls.steer * K.steerRate * speedFactor * reverseSign * dt *
+          (sliding ? 0.45 : 1);
       }
       kart.steerVisual = LK.lerp(kart.steerVisual, controls.steer, 1 - Math.exp(-10 * dt));
 
@@ -273,6 +285,7 @@
       }
       if (forward > cap) forward = Math.max(cap, forward - 380 * dt);
       var grip = kart.drifting ? K.driftGrip : K.grip;
+      if (sliding) grip *= 0.16;
       sideways *= Math.exp(-grip * dt);
     }
 
@@ -284,6 +297,8 @@
     kart.speed = forward;
     kart.itemFlash = Math.max(0, kart.itemFlash - dt);
     kart.shieldPop = Math.max(0, kart.shieldPop - dt);
+    kart.slideTime = Math.max(0, kart.slideTime - dt);
+    kart.slickCooldown = Math.max(0, kart.slickCooldown - dt);
     kart.bumpCooldown = Math.max(0, kart.bumpCooldown - dt);
 
     // Exhaust puffs while accelerating hard.
@@ -319,6 +334,7 @@
     }
     kart.prevAlong = found.along;
     kart.prevSurface = found.surface;
+    if (kart.isPlayer && found.surface === 'dirt' && G.raceStats) G.raceStats.shortcut = true;
 
     var lapNow = Math.floor(kart.progress / len) + 1;
     if (lapNow > kart.lap && !kart.finished) {
@@ -387,6 +403,7 @@
     kart.resetCount = (kart.resetCount || 0) + 1;
     kart.sampleHint = LK.nearestOnTrack(G.track, kart.x, kart.y).index;
     kart.spinTime = 0;
+    kart.slideTime = 0;
     kart.drifting = false;
     kart.driftCharge = 0;
     kart.driftTier = 0;

@@ -2,6 +2,9 @@
 // items|end). Each scene arranges a real race state — same karts,
 // items, HUD and renderer as live play — then freezes it, so the
 // screenshots in screenshots/ are honest renders of the game.
+// Together they tour the game: cup round one on the harbour grid,
+// a snowy final-lap drift past an ink slick, the pine shortcut
+// gamble, and the Festival Cup final podium.
 (function () {
   'use strict';
   var LK = window.LK;
@@ -34,6 +37,8 @@
   // Cover shot: the full grid under the FINISH gantry, countdown
   // lights lit, first item boxes waiting past the line, HUD live.
   function shotStart(G) {
+    G.cupMode = true;
+    G.cup = { round: 0, points: {}, lastPoints: null };
     G.mode = 'countdown';
     G.countdown = 2.55;
     G.raceTime = 0;
@@ -44,11 +49,15 @@
     G.bannerTime = 0;
   }
 
-  // Mid-race on the harbour loop: final lap, mid-drift at tier 2
-  // (orange smoke, DRIFT meter full) in 3rd with a chili in the
-  // slot, a bubble trap waiting in the racing line ahead and a
-  // fresh row of item boxes beyond it.
+  // Mid-race on the snowy bamboo ridge: final lap, mid-drift at
+  // tier 2 (orange smoke, DRIFT meter full) in 3rd with a chili in
+  // the slot, an ink slick glistening in the racing line ahead,
+  // snowfall over the bamboo and a position-gain toast still up.
   function shotPlay(G) {
+    G.trackIndex = 2;
+    G.cupMode = true;
+    G.cup = { round: 2, points: { 0: 25, 1: 22, 2: 17, 3: 20, 4: 12, 5: 7, 6: 3, 7: 2 }, lastPoints: null };
+    LK.newRace(G);
     var len = G.track.length;
     G.mode = 'race';
     G.raceTime = 52.6;
@@ -86,14 +95,17 @@
       placeKart(G, kart, base + entry[1], entry[2], LK.TOTAL_LAPS - 1);
       kart.bestLap = 12.1 + entry[0] * 0.22;
     });
-    rival(G, 3).item = 'bubble';
-    // A bubble trap already dropped in the player's path, clear of
+    rival(G, 3).item = 'slick';
+    // An ink slick already spilled in the player's path, clear of
     // the karts around it so it reads at a glance.
     var trapSpot = LK.pointAt(G.track, base + 92, 54);
-    G.traps.push({ x: trapSpot.x, y: trapSpot.y, owner: rival(G, 3), age: 2, phase: 1.3 });
+    G.traps.push({ kind: 'slick', x: trapSpot.x, y: trapSpot.y, owner: rival(G, 3), age: 2, phase: 1.3 });
     LK.updateRanking(G);
     G.banner = 'Final lap!';
     G.bannerTime = 1.7;
+    G.posToast = '▲ +1  3rd place!';
+    G.posToastGood = true;
+    G.posToastTime = 1.5;
     G.camera = { x: me.x + Math.cos(me.angle) * 56, y: me.y + Math.sin(me.angle) * 56 - 64, zoom: 0.9 };
   }
 
@@ -102,6 +114,8 @@
   // is already hunting the leader and a bubble guards the exit.
   function shotItems(G) {
     G.trackIndex = 1;
+    G.cupMode = true;
+    G.cup = { round: 1, points: { 0: 12, 1: 15, 2: 9, 3: 7, 4: 5, 5: 3, 6: 2, 7: 1 }, lastPoints: null };
     LK.newRace(G);
     var len = G.track.length;
     var sc = G.track.shortcut;
@@ -149,17 +163,30 @@
       speed: 520, owner: me, target: leader, life: 5
     });
     var exitSpot = sc.samples[Math.floor(sc.samples.length * 0.76)];
-    G.traps.push({ x: exitSpot.x + 18, y: exitSpot.y, owner: leader, age: 3, phase: 2.1 });
+    G.traps.push({ kind: 'bubble', x: exitSpot.x + 18, y: exitSpot.y, owner: leader, age: 3, phase: 2.1 });
+    // And an ink slick guarding the paved line behind the chasers.
+    var slickSpot = LK.pointAt(G.track, sc.fromAlong - 520, -30);
+    G.traps.push({ kind: 'slick', x: slickSpot.x, y: slickSpot.y, owner: rival(G, 4), age: 3, phase: 0.6 });
     LK.updateRanking(G);
     G.banner = 'Paper plane away!';
     G.bannerTime = 1.8;
     G.camera = { x: me.x + 110, y: me.y + 6, zoom: 0.84 };
   }
 
-  // Podium: player wins and the whole field has crossed — every
+  // Podium: the Festival Cup final on the bamboo ridge. The player
+  // wins the race and the cup; the whole field has crossed — every
   // finish time is in the past relative to the race clock, which
   // sits at the last kart's finish, confetti over the straight.
+  // Cup totals sum to three races' worth of points (3 × 54).
   function shotEnd(G) {
+    G.trackIndex = 2;
+    G.cupMode = true;
+    G.cup = {
+      round: 2,
+      points: { 0: 40, 1: 34, 2: 24, 3: 29, 4: 17, 5: 10, 6: 5, 7: 3 },
+      lastPoints: { 0: 15, 1: 12, 2: 7, 3: 9, 4: 5, 5: 3, 6: 2, 7: 1 }
+    };
+    LK.newRace(G);
     G.mode = 'finish';
     var winTime = 62.4;
     var gaps = [0.8, 1.7, 3.0, 4.4, 6.2, 8.5, 10.6];
@@ -184,6 +211,7 @@
     });
     LK.updateRanking(G);
     G.bestLapStored = 11.8;
+    G.newAchievements = [{ label: 'Cup Champion' }, { label: 'Drift Star' }];
     var focus = LK.pointAt(G.track, 1180, 0);
     for (var c = 0; c < 130; c++) {
       G.particles.push({

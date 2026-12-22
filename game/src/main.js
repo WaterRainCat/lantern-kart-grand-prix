@@ -1,7 +1,9 @@
 // main.js — the state machine that ties the festival together:
 // title/select → countdown on the grid → five laps against seven
-// rivals → podium, with pause, restart and best-lap storage. It owns
-// the game state object G that every other module reads.
+// rivals → podium, with pause, restart and best-lap storage. The
+// Festival Cup chains all three circuits with championship points,
+// and a small profile (races, wins, achievements) persists in
+// localStorage. It owns the game state object G every module reads.
 (function () {
   'use strict';
   var LK = window.LK;
@@ -25,7 +27,15 @@
     finishDelay: 0, bestLapStored: null,
     pauseReturn: 'race', // where Resume goes: race or countdown
     frozen: false,
-    onPlayerFinish: null
+    onPlayerFinish: null,
+    cupMode: false, // title toggle: single race vs Festival Cup
+    cup: null,      // { round, points, lastPoints, wins } by racerIndex
+    profile: null,  // persisted races/wins/podiums/cups/achievements
+    raceStats: null,
+    newAchievements: [],
+    posToast: '', posToastTime: 0, posToastGood: true,
+    prevPosition: 5, posCooldown: 0,
+    fireworkTimer: 0
   };
   G.track = G.tracks[0];
   LK.G = G;
@@ -53,6 +63,94 @@
     G.bestLapStored = storedBestLap();
   }
 
+  // ---- profile & achievements (localStorage, best-effort) ----
+  function loadProfile() {
+    var fresh = { races: 0, wins: 0, podiums: 0, cups: 0, achievements: [] };
+    try {
+      var raw = window.localStorage.getItem('lantern-kart-profile');
+      if (!raw) return fresh;
+      var parsed = JSON.parse(raw);
+      for (var key in fresh) if (parsed[key] == null) parsed[key] = fresh[key];
+      return parsed;
+    } catch (err) {
+      return fresh;
+    }
+  }
+
+  function saveProfile() {
+    try {
+      window.localStorage.setItem('lantern-kart-profile', JSON.stringify(G.profile));
+    } catch (err) { /* private mode: achievements just do not persist */ }
+  }
+  G.profile = loadProfile();
+
+  // Award this race's cup points from the standings snapshot at the
+  // moment the player crosses (unfinished rivals rank by progress,
+  // which is the order they are racing in). Runs exactly once.
+  function awardCupPoints() {
+    if (!G.cup) return;
+    G.cup.lastPoints = {};
+    if (!G.cup.wins) G.cup.wins = {};
+    G.standings.forEach(function (kart, i) {
+      var pts = LK.CUP_POINTS[i] || 0;
+      G.cup.points[kart.racerIndex] = (G.cup.points[kart.racerIndex] || 0) + pts;
+      G.cup.lastPoints[kart.racerIndex] = pts;
+      if (i === 0) G.cup.wins[kart.racerIndex] = (G.cup.wins[kart.racerIndex] || 0) + 1;
+    });
+  }
+
+  // Championship order: total points, then race wins, then the
+  // latest round's haul (a proxy for its finishing place, since
+  // every place pays a distinct number of points), then the
+  // current race position. Shared by the champion pick and the
+  // standings table so a tie never falls to array order.
+  LK.cupRowCompare = function (cup) {
+    return function (a, b) {
+      var wins = cup.wins || {};
+      var last = cup.lastPoints || {};
+      return ((cup.points[b.racerIndex] || 0) - (cup.points[a.racerIndex] || 0)) ||
+        ((wins[b.racerIndex] || 0) - (wins[a.racerIndex] || 0)) ||
+        ((last[b.racerIndex] || 0) - (last[a.racerIndex] || 0)) ||
+        (a.position - b.position) ||
+        (a.racerIndex - b.racerIndex);
+    };
+  };
+
+  function cupChampion() {
+    if (!G.cup || !G.karts.length) return null;
+    return G.karts.slice().sort(LK.cupRowCompare(G.cup))[0];
+  }
+  LK.cupChampion = cupChampion;
+
+  // Fold the finished race into the profile and unlock achievements.
+  function recordFinish(me) {
+    var stats = G.raceStats || {};
+    var cupFinal = G.cup && G.cup.round >= LK.TRACK_DEFS.length - 1;
+    var champion = cupFinal ? cupChampion() : null;
+    G.profile.races++;
+    if (me.position === 1) G.profile.wins++;
+    if (me.position <= 3) G.profile.podiums++;
+    if (champion && champion.isPlayer) G.profile.cups++;
+    var earned = {
+      'first-finish': true,
+      'podium': me.position <= 3,
+      'winner': me.position === 1,
+      'clean': !stats.spins,
+      'shortcut': !!stats.shortcut,
+      'drift-star': (stats.driftBoosts || 0) >= 3,
+      'ink-master': (stats.inkHits || 0) >= 1,
+      'cup-champion': !!(champion && champion.isPlayer)
+    };
+    G.newAchievements = [];
+    LK.ACHIEVEMENTS.forEach(function (ach) {
+      if (earned[ach.id] && G.profile.achievements.indexOf(ach.id) < 0) {
+        G.profile.achievements.push(ach.id);
+        G.newAchievements.push(ach);
+      }
+    });
+    saveProfile();
+  }
+
   // Fresh grid, fresh boxes, countdown armed. Used by the title
   // screen (as a backdrop), every race start and the shot scenes.
   LK.newRace = function (state) {
@@ -69,19 +167,44 @@
     state.wrongWayTimer = 0;
     state.finishDelay = 0;
     state.bestLapStored = storedBestLap();
+    state.raceStats = { spins: 0, driftBoosts: 0, shortcut: false, hitsCaused: 0, inkHits: 0 };
+    state.newAchievements = [];
+    state.posToast = '';
+    state.posToastTime = 0;
+    state.posCooldown = 0;
+    state.prevPosition = player() ? player().position : 5;
+    state.fireworkTimer = 0.4;
     var focus = LK.pointAt(state.track, -110, 0);
     state.camera = { x: focus.x + 60, y: focus.y - 70, zoom: 0.8 };
     state.onPlayerFinish = function () {
+      // The finish fires from inside updateProgress, before this
+      // frame's updateRanking: refresh first, or a pass made on
+      // the line itself would still record last frame's place
+      // (wins, podiums and cup points all read position/standings).
+      LK.updateRanking(state);
       state.finishDelay = 1.4;
       state.banner = 'FINISH!';
       state.bannerTime = 1.4;
       LK.audio.fanfare();
       var me = player();
       if (me.bestLap != null) storeBestLap(me.bestLap);
+      awardCupPoints();
+      recordFinish(me);
+      // A proper celebration at the line, not just a banner.
+      for (var i = 0; i < 3; i++) {
+        LK.spawnBurst(state, me.x + (i - 1) * 90, me.y - 60,
+          ['#ffd23f', '#ff8a5c', '#7fd8ff'][i], 30, 260);
+      }
     };
   };
 
-  function startRace() {
+  function startRace(keepCup) {
+    if (G.cupMode && !keepCup) {
+      // A fresh Festival Cup always runs harbour → pine → bamboo.
+      G.cup = { round: 0, points: {}, lastPoints: null, wins: {} };
+      G.trackIndex = 0;
+    }
+    if (!G.cupMode) G.cup = null;
     G.rng = LK.makeRng((Date.now() % 2147483647) >>> 0);
     LK.newRace(G);
     G.mode = 'countdown';
@@ -89,7 +212,20 @@
     LK.audio.click();
   }
 
+  // The finish screen's primary button: next cup round, a fresh cup
+  // after the final, or a plain rematch in single-race mode.
+  function finishAgain() {
+    if (G.cup && G.cup.round < LK.TRACK_DEFS.length - 1) {
+      G.cup.round++;
+      G.trackIndex = G.cup.round;
+      startRace(true);
+    } else {
+      startRace(false);
+    }
+  }
+
   function toTitle() {
+    G.cup = null;
     LK.newRace(G);
     G.mode = 'title';
   }
@@ -116,13 +252,22 @@
       if (click.x >= L.cardX[t] && click.x <= L.cardX[t] + L.cardW &&
           click.y >= L.cardY && click.y <= L.cardY + L.cardH) {
         G.trackIndex = t;
+        G.cupMode = false; // picking a circuit means a single race
         LK.audio.startMusic();
         LK.audio.click();
         LK.newRace(G);
         return;
       }
     }
-    if (hit(L.startButton, click)) startRace();
+    for (var m = 0; m < L.modeButtons.length; m++) {
+      if (hit(L.modeButtons[m], click)) {
+        G.cupMode = L.modeButtons[m].id === 'cup';
+        LK.audio.startMusic();
+        LK.audio.click();
+        return;
+      }
+    }
+    if (hit(L.startButton, click)) startRace(false);
   }
 
   function handleClick(click) {
@@ -144,13 +289,13 @@
       LK.PAUSE_BUTTONS.forEach(function (button) {
         if (!hit(button, click)) return;
         if (button.id === 'resume') G.mode = G.pauseReturn;
-        if (button.id === 'restart') startRace();
+        if (button.id === 'restart') startRace(true);
         if (button.id === 'title') toTitle();
       });
     } else if (G.mode === 'finish') {
       LK.FINISH_BUTTONS.forEach(function (button) {
         if (!hit(button, click)) return;
-        if (button.id === 'again') startRace();
+        if (button.id === 'again') finishAgain();
         if (button.id === 'title') toTitle();
       });
     }
@@ -163,7 +308,8 @@
         return;
       }
       if (G.mode === 'title') {
-        if (code === 'Enter' || code === 'Space') startRace();
+        if (code === 'Enter' || code === 'Space') startRace(false);
+        if (code === 'KeyC') G.cupMode = !G.cupMode;
         if (code === 'ArrowLeft' || code === 'KeyA') {
           G.colourIndex = (G.colourIndex + LK.PLAYER_COLOURS.length - 1) % LK.PLAYER_COLOURS.length;
           LK.newRace(G);
@@ -174,6 +320,7 @@
         }
         if (code === 'ArrowUp' || code === 'ArrowDown' || code === 'KeyW' || code === 'KeyS' || code === 'Tab') {
           G.trackIndex = (G.trackIndex + 1) % LK.TRACK_DEFS.length;
+          G.cupMode = false;
           LK.newRace(G);
         }
       } else if (G.mode === 'race' && code === 'KeyR') {
@@ -184,10 +331,10 @@
         G.mode = 'pause';
       } else if (G.mode === 'pause') {
         if (code === 'KeyP' || code === 'Escape' || code === 'Enter') G.mode = G.pauseReturn;
-        if (code === 'KeyR') startRace();
+        if (code === 'KeyR') startRace(true);
         if (code === 'KeyT') toTitle();
       } else if (G.mode === 'finish') {
-        if (code === 'Enter' || code === 'KeyR') startRace();
+        if (code === 'Enter' || code === 'KeyR') finishAgain();
         if (code === 'KeyT' || code === 'Escape') toTitle();
       }
     });
@@ -227,6 +374,23 @@
     LK.updateKarts(G, dt, controls);
     LK.updateItems(G, dt);
 
+    // Position-change toast: a gain chirps and pops by the standings,
+    // a loss shows quietly. Cooldown keeps a tight pack from spamming.
+    G.posCooldown = Math.max(0, G.posCooldown - dt);
+    G.posToastTime = Math.max(0, G.posToastTime - dt);
+    if (me.position !== G.prevPosition && G.raceTime > 2.5 && !me.finished) {
+      if (G.posCooldown <= 0) {
+        var gained = G.prevPosition - me.position;
+        G.posToast = (gained > 0 ? '▲ +' + gained + '  ' : '▼ ' + gained + '  ') +
+          LK.ordinal(me.position) + ' place!';
+        G.posToastGood = gained > 0;
+        G.posToastTime = 1.6;
+        G.posCooldown = 1.4;
+        if (gained > 0) LK.audio.positionUp();
+      }
+      G.prevPosition = me.position;
+    }
+
     // Wrong-way detection against the centreline heading.
     var sample = G.track.samples[me.sampleHint];
     var headingError = Math.abs(LK.angleDelta(me.angle, sample.angle));
@@ -262,6 +426,17 @@
     // time shown early. The player kart coasts to a stop.
     G.raceTime += dt;
     LK.updateKarts(G, dt, { steer: 0, gas: false, brake: false, drift: false });
+    // Fireworks over the podium while rivals cruise home.
+    G.fireworkTimer -= dt;
+    if (G.fireworkTimer <= 0) {
+      G.fireworkTimer = 0.55 + G.rng() * 0.5;
+      var anchor = player();
+      LK.spawnBurst(G,
+        anchor.x + (G.rng() - 0.5) * 1100,
+        anchor.y - 240 - G.rng() * 260,
+        ['#ffd23f', '#ff8a5c', '#7fd8ff', '#9be15d', '#ff9ecf'][Math.floor(G.rng() * 5)],
+        36, 300);
+    }
     // Confetti keeps falling over the podium; rivals cruise home.
     if (G.rng() < 0.5) {
       var me = player();

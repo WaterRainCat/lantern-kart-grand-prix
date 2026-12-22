@@ -5,16 +5,19 @@
 [![reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/WaterRainCat/lantern-kart-grand-prix/reward.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600?utm_source=github&utm_medium=readme&utm_campaign=best-kart-racer-game-20261222-1600)
 
 **Lantern Kart Grand Prix** — a tiny festival kart racer for the browser.
-Eight karts, five laps, two lantern-lit circuits, and a field of rivals
-who drift, grab items and fight for the racing line. A race is a
-five-lap sprint of about a minute: long enough for items and the
-shortcut gamble to swing the result, short enough to rematch at once.
-Everything is drawn and sounded procedurally on a single canvas:
-no images, no libraries, no network requests.
+Eight karts, five laps, three lantern-lit circuits, and a field of rivals
+who drift, grab items and fight for the racing line. Race a single
+circuit, or chain all three into the **Festival Cup** championship.
+A race is a five-lap sprint of about a minute: long enough for items
+and the shortcut gamble to swing the result, short enough to rematch
+at once. Everything is drawn and sounded procedurally on a single
+canvas: no images, no libraries, no network requests.
 
 ## How to play
 
-Pick your kart colour and a circuit on the title screen, then race.
+Pick your kart colour and a circuit on the title screen — or flip on
+**Festival Cup** mode (or press C) to race all three circuits back to
+back for championship points — then race.
 
 | Input | Action |
 | --- | --- |
@@ -22,16 +25,24 @@ Pick your kart colour and a circuit on the title screen, then race.
 | Space (or X / J) | Use the item in your slot |
 | Shift (hold while steering) | Drift — charge tiers, release for a boost |
 | R | Reset kart to the track |
+| C | Toggle Festival Cup mode (title screen) |
 | P / Esc | Pause (countdown included) |
 | M | Mute |
 | Mouse / touch | Menus, pause & sound buttons, on-screen driving buttons |
 
 ## The race
 
-- **Two circuits.** *Lantern Harbour Loop* is a sunset S-curve circuit
-  past the harbour; *Moonlit Pine Shortcut* is a night hairpin with a
-  dirt shortcut through the pines — shorter, narrower and slower, so
-  taking it is a real gamble. Some rivals take it too.
+- **Three circuits, three weathers.** *Lantern Harbour Loop* is a sunset
+  S-curve circuit past the harbour under drifting petals; *Moonlit Pine
+  Shortcut* is a firefly-lit night hairpin with a dirt shortcut through
+  the pines — shorter, narrower and slower, so taking it is a real
+  gamble, and some rivals take it too; *Snowfall Bamboo Ridge* is a
+  snowy chicane through bamboo groves and frozen ponds, where the
+  left-right-left ridge bends reward early braking and brave drifts.
+- **Festival Cup.** Chain all three circuits with championship points
+  (15-12-9-7-5-3-2-1 per race): consistency beats one lucky win. The
+  HUD tracks your round and points, each finish shows the standings,
+  and the final round crowns a cup champion under fireworks.
 - **Eight racers.** You start 5th against Miso, Pudding, Sora, Basil,
   Plum, Cocoa and Yuki. Rivals follow racing lines, brake for bends,
   drift, use items and rubber-band gently so the pack stays honest.
@@ -41,13 +52,22 @@ Pick your kart colour and a circuit on the title screen, then race.
   - **Bubble Trap** — drop a soap bubble; the next kart through spins once.
   - **Paper Plane** — a homing plane that hunts the kart ahead of you.
   - **Shield Lantern** — an orbiting lantern that eats one hit.
+  - **Ink Slick** — spill festival ink on the road; it dries after
+    5 seconds and is spent once it has caught two karts. Karts
+    through it lose all grip and fishtail wide (a shield eats it).
 - **Feel.** Drift with intent: hold Shift through a bend, watch the
   smoke turn white → blue → orange, release for a tiered boost. Grass
   slows you, dirt is in between, and a hit spins you exactly once.
+  Gaining a place pops a toast by the standings with a little chirp.
 - **Full race flow.** Title/select screen, countdown lights on the
   grid, live HUD (lap counter, position, standings, minimap, item slot,
   speed, drift meter), final-lap call, chequered finish gantry, podium
-  with results table, and a per-track best lap kept in `localStorage`.
+  with results table, confetti and fireworks, and a per-track best lap
+  kept in `localStorage`.
+- **Profile & achievements.** Races, wins, podiums and cups persist in
+  `localStorage` alongside eight achievements (Clean Whiskers,
+  Shortcut Gambler, Drift Star, Ink Master, Cup Champion…), announced
+  on the finish screen and counted on the title screen.
 - **Sound.** A generative pentatonic festival tune, a speed-tracking
   engine, and synthesised item/drift/countdown effects — all WebAudio,
   all original.
@@ -76,11 +96,11 @@ This copies `game/` and `screenshots/` to `out/` and writes
 
 ## Source layout
 
-- `game/src/config.js` — tuning, racers, items, palette of names
+- `game/src/config.js` — tuning, racers, items, cup points, achievements
 - `game/src/track.js` — circuits, spline sampling, shortcut, scenery pre-render
-- `game/src/karts.js` — player handling, rival AI, drift, laps, ranking
-- `game/src/items.js` — item boxes, draw table, traps, planes, shields
-- `game/src/render.js` — world, karts, HUD, title, countdown, podium
+- `game/src/karts.js` — player handling, rival AI, drift, ink slides, laps, ranking
+- `game/src/items.js` — item boxes, draw table, traps, planes, shields, ink slicks
+- `game/src/render.js` — world, weather, karts, HUD, title, countdown, podium
 - `game/src/audio.js` — generative music, engine and effects
 - `game/src/input.js` — keyboard, mouse and touch
 - `game/src/shots.js` — deterministic screenshot scenes
