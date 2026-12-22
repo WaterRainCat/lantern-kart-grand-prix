@@ -20,7 +20,7 @@
     karts: [], boxes: [], traps: [], planes: [], particles: [],
     standings: [],
     rng: LK.makeRng(987654321),
-    time: 0, raceTime: 0, countdown: 0, lastBeep: 99,
+    time: 0, raceTime: 0, countdown: 0, lastBeep: 99, startRev: 0,
     camera: { x: 0, y: 0, zoom: 1 },
     banner: '', bannerTime: 0,
     wrongWay: false, wrongWayTimer: 0,
@@ -139,7 +139,9 @@
       'shortcut': !!stats.shortcut,
       'drift-star': (stats.driftBoosts || 0) >= 3,
       'ink-master': (stats.inkHits || 0) >= 1,
-      'cup-champion': !!(champion && champion.isPlayer)
+      'cup-champion': !!(champion && champion.isPlayer),
+      'perfect-start': !!stats.perfectStart,
+      'slipstream-ace': (stats.slipstreams || 0) >= 2
     };
     G.newAchievements = [];
     LK.ACHIEVEMENTS.forEach(function (ach) {
@@ -161,13 +163,15 @@
     state.raceTime = 0;
     state.countdown = 3.6;
     state.lastBeep = 99;
+    state.startRev = 0;
     state.banner = '';
     state.bannerTime = 0;
     state.wrongWay = false;
     state.wrongWayTimer = 0;
     state.finishDelay = 0;
     state.bestLapStored = storedBestLap();
-    state.raceStats = { spins: 0, driftBoosts: 0, shortcut: false, hitsCaused: 0, inkHits: 0 };
+    state.raceStats = { spins: 0, driftBoosts: 0, shortcut: false, hitsCaused: 0,
+      inkHits: 0, perfectStart: false, slipstreams: 0 };
     state.newAchievements = [];
     state.posToast = '';
     state.posToastTime = 0;
@@ -353,17 +357,67 @@
     G.camera.x = LK.lerp(G.camera.x, me.x + 70, t);
     G.camera.y = LK.lerp(G.camera.y, me.y - 40, t);
     G.camera.zoom = LK.lerp(G.camera.zoom, 0.96, t);
-    // Engines revving on the grid.
+    // Engines revving on the grid. Holding gas builds the player's
+    // rev needle; feathering it lets the needle fall. Where the
+    // needle sits at GO decides the launch (see launchGrid).
     G.karts.forEach(function (kart, i) {
       kart.steerVisual = Math.sin(G.time * 22 + i * 2) * 0.08;
     });
+    if (LK.input.controls().gas) G.startRev = Math.min(1, G.startRev + dt * 0.62);
+    else G.startRev = Math.max(0, G.startRev - dt * 0.9);
+    if (G.startRev > LK.KART.startOverRev && G.rng() < 0.6) {
+      LK.spawnSmoke(G, me.x - Math.cos(me.angle) * 26, me.y - Math.sin(me.angle) * 26,
+        'rgba(255,255,255,0.8)');
+    }
     if (G.countdown <= 0.6) {
       G.mode = 'race';
       G.raceTime = 0;
       G.banner = 'GO!';
       G.bannerTime = 0.9;
       LK.audio.countBeep(true);
+      launchGrid();
     }
+  }
+
+  // Rocket start, judged once at GO. The player launches by rev
+  // needle: sweet zone = full boost, near miss = a nudge, pinned
+  // in the red = wheelspin. Rivals roll against their skill so
+  // the grid stays honest — the front rows sometimes launch too.
+  function launchGrid() {
+    var K = LK.KART;
+    var me = player();
+    var rev = G.startRev;
+    if (rev >= K.startSweetLo && rev <= K.startSweetHi) {
+      me.boostTime = K.startBoostTime;
+      me.boostPower = K.startBoostPower;
+      if (G.raceStats) G.raceStats.perfectStart = true;
+      G.banner = '★ PERFECT START! ★';
+      G.bannerTime = 1.3;
+      LK.spawnBurst(G, me.x, me.y, '#ffd23f', 26, 210);
+      LK.audio.perfectStart();
+    } else if (rev > K.startOverRev) {
+      me.slideTime = 0.55; // wheelspin: grip gone for a beat
+      G.banner = 'Over-revved! Wheelspin!';
+      G.bannerTime = 1.3;
+      LK.audio.overRev();
+    } else if (rev >= 0.38) {
+      me.boostTime = 0.4;
+      me.boostPower = 0.8;
+      G.banner = 'Good start!';
+      G.bannerTime = 1.0;
+    }
+    G.karts.forEach(function (kart) {
+      if (kart.isPlayer) return;
+      var roll = G.rng();
+      if (roll < kart.ai.skill * 0.42) {
+        kart.boostTime = 0.7;
+        kart.boostPower = 0.84;
+        LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 12, 150);
+      } else if (roll > 0.94) {
+        kart.slideTime = 0.45;
+      }
+    });
+    G.startRev = 0;
   }
 
   function updateRace(dt) {
@@ -466,7 +520,11 @@
       else if (G.mode === 'finish') updateFinish(dt);
       else if (G.mode === 'title') LK.updateItems(G, dt);
       var me = player();
-      LK.audio.updateEngine(me ? me.speed / LK.KART.boostSpeed : 0,
+      // On the grid the engine note follows the rev needle instead.
+      var engineRatio = G.mode === 'countdown'
+        ? 0.12 + G.startRev * 0.75
+        : (me ? me.speed / LK.KART.boostSpeed : 0);
+      LK.audio.updateEngine(engineRatio,
         G.mode === 'race' || G.mode === 'countdown');
     }
     LK.render(ctx, G);

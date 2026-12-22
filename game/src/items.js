@@ -103,8 +103,11 @@
     var key = kart.item;
     kart.item = null;
     if (key === 'chili') {
+      // Never downgrade a stronger boost already burning (drift
+      // tier 2/3): the chili extends the time and keeps the higher
+      // power. An expired boost's stale power does not count.
+      kart.boostPower = Math.max(kart.boostTime > 0 ? kart.boostPower : 0, 1);
       kart.boostTime = Math.max(kart.boostTime, 1.6);
-      kart.boostPower = 1;
       LK.spawnBurst(G, kart.x, kart.y, '#ff5a3c', 18, 160);
       if (kart.isPlayer) LK.audio.boost();
     } else if (key === 'bubble' || key === 'slick') {

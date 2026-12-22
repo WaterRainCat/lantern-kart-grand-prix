@@ -35,12 +35,18 @@ shield orbit) read before they hit.
    position-tilted item draws so 8th place draws planes and chili
    while the leader draws shields and
    ink; gentle rubber-banding; racing lines worth learning on the
-   harbour S-curves.
+   harbour S-curves. The rocket start (feather the rev needle into
+   the green at GO, red means wheelspin, rivals roll by skill) and
+   slipstream drafting (hold a rival's tow to charge, burst past,
+   cooldown stops chains — AI drafts too) reward the two skills a
+   kart racer is judged on: the launch and the overtake.
 3. **Feel** — velocity split into forward/sideways with grip; drifting
    lowers grip so the kart slides with intent, charges white → blue →
-   orange tiers and releases into a readable flame boost. A hit spins
-   exactly one full turn, then control returns. Grass and dirt caps
-   make cutting corners a trade, not a free win.
+   orange → rainbow MAX tiers and releases into a readable flame
+   boost. A hit spins exactly one full turn, then control returns.
+   Grass and dirt caps make cutting corners a trade, not a free win.
+   The HUD keeps the race legible: last-lap delta, live time gaps in
+   the standings, item boxes and hazards on the minimap.
 4. **Look** — three palettes with matching weather (petals over the
    sunset harbour, fireflies in the moonlit pines, snowfall over the
    bamboo ridge), curbs, centre dashes, grandstand, ponds, bamboo,

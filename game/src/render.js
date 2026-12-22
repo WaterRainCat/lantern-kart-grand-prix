@@ -151,6 +151,26 @@
 
     ctx.restore();
 
+    // Slipstream tell: pale wind arcs streaming off the nose while
+    // this kart holds a rival's tow, so drafting reads at a glance.
+    if (kart.drafting) {
+      ctx.save();
+      ctx.translate(kart.x, kart.y);
+      ctx.scale(scale || 1, scale || 1);
+      ctx.rotate(kart.angle);
+      ctx.strokeStyle = 'rgba(190,235,255,0.85)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      [-26, 0, 26].forEach(function (off, i) {
+        var slide = (time * 260 + i * 37) % 26;
+        ctx.beginPath();
+        ctx.moveTo(60 + slide, off);
+        ctx.lineTo(38 + slide, off);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
     // Orbiting shield lantern, drawn unrotated around the kart.
     if (kart.shield || kart.shieldPop > 0) {
       var pop = kart.shieldPop > 0 ? 1 + (0.5 - kart.shieldPop) * 1.6 : 1;
@@ -563,6 +583,17 @@
     var start = G.track.samples[0];
     ctx.fillStyle = '#ffd23f';
     ctx.fillRect(mapX(start.x) - 2, mapY(start.y) - 7, 4, 14);
+    // Live item boxes (cyan) and dropped hazards (magenta), so a
+    // glance at the map plans the next box or dodge.
+    (G.boxes || []).forEach(function (box) {
+      if (!box.active) return;
+      ctx.fillStyle = '#7fd8ff';
+      ctx.beginPath(); ctx.arc(mapX(box.x), mapY(box.y), 3, 0, Math.PI * 2); ctx.fill();
+    });
+    (G.traps || []).forEach(function (trap) {
+      ctx.fillStyle = trap.kind === 'slick' ? '#c9a7ff' : '#ff9ecf';
+      ctx.beginPath(); ctx.arc(mapX(trap.x), mapY(trap.y), 3.4, 0, Math.PI * 2); ctx.fill();
+    });
     G.karts.forEach(function (kart) {
       ctx.fillStyle = kart.body;
       ctx.strokeStyle = kart.isPlayer ? '#ffffff' : 'rgba(0,0,0,0.5)';
@@ -576,24 +607,33 @@
   LK.drawHud = function (ctx, G) {
     var player = G.karts.find(function (k) { return k.isPlayer; });
 
-    // Lap, clock and best lap, top left.
-    panel(ctx, 18, 16, 276, 96);
-    text(ctx, 'LAP ' + Math.min(player.lap, LK.TOTAL_LAPS) + ' / ' + LK.TOTAL_LAPS, 36, 42, 34, '#ffd23f', 'left', 900);
-    text(ctx, 'TIME  ' + LK.formatTime(G.raceTime), 36, 76, 20, '#fff7e6');
-    text(ctx, 'BEST  ' + LK.formatTime(player.bestLap), 158, 76, 20, '#bfe3ff');
+    // Lap, clock, best and last lap (with delta), top left.
+    panel(ctx, 18, 16, 276, 118);
+    text(ctx, 'LAP ' + Math.min(player.lap, LK.TOTAL_LAPS) + ' / ' + LK.TOTAL_LAPS, 36, 40, 34, '#ffd23f', 'left', 900);
+    text(ctx, 'TIME  ' + LK.formatTime(G.raceTime), 36, 70, 20, '#fff7e6');
+    text(ctx, 'BEST  ' + LK.formatTime(player.bestLap), 158, 70, 20, '#bfe3ff');
+    if (player.lastLap != null) {
+      var delta = player.bestLap != null ? player.lastLap - player.bestLap : 0;
+      var deltaText = delta <= 0.005 ? '  ★ best!'
+        : '  +' + delta.toFixed(1) + 's';
+      text(ctx, 'LAST  ' + LK.formatTime(player.lastLap) + deltaText, 36, 98, 19,
+        delta <= 0.005 ? '#9be15d' : '#ffd6f2');
+    } else {
+      text(ctx, 'LAST  --:--.-', 36, 98, 19, 'rgba(255,247,230,0.55)');
+    }
     // Lap progress pips.
     for (var lap = 0; lap < LK.TOTAL_LAPS; lap++) {
       ctx.fillStyle = lap < player.lap - 1 ? '#9be15d'
         : lap === player.lap - 1 ? '#ffd23f' : 'rgba(255,247,230,0.3)';
-      ctx.beginPath(); ctx.arc(240 + lap * 17, 42, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(240 + lap * 17, 40, 6, 0, Math.PI * 2); ctx.fill();
     }
 
     // Festival Cup round + your points, under the lap panel.
     if (G.cup) {
-      panel(ctx, 18, 122, 276, 40, 'rgba(66,42,110,0.82)');
+      panel(ctx, 18, 144, 276, 40, 'rgba(66,42,110,0.82)');
       text(ctx, '★ CUP ROUND ' + (G.cup.round + 1) + ' / ' + LK.TRACK_DEFS.length +
         '  ·  ' + (G.cup.points[0] || 0) + ' pts',
-        156, 143, 17, '#ffd6f2', 'center', 900);
+        156, 165, 17, '#ffd6f2', 'center', 900);
     }
 
     // Position and live standings, top right.
@@ -610,7 +650,15 @@
       ctx.beginPath(); ctx.arc(1018, ry, 5, 0, Math.PI * 2); ctx.fill();
       text(ctx, (i + 1) + '  ' + kart.name, 1030, ry + 0.5, 15,
         kart.isPlayer ? '#ffd23f' : '#e8e2f5', 'left', kart.isPlayer ? 900 : 600);
-      if (kart.finished) text(ctx, 'FINISH', 1244, ry + 0.5, 12, '#9be15d', 'right', 900);
+      if (kart.finished) {
+        text(ctx, 'FINISH', 1244, ry + 0.5, 12, '#9be15d', 'right', 900);
+      } else if (!kart.isPlayer) {
+        // Live gap to you in seconds at racing pace: negative is
+        // ahead of you, positive behind — who to chase, who to cover.
+        var gap = (player.progress - kart.progress) / 360;
+        text(ctx, (gap > 0 ? '+' : '') + gap.toFixed(1) + 's', 1244, ry + 0.5, 13,
+          gap > 0 ? 'rgba(155,225,93,0.95)' : 'rgba(255,158,207,0.95)', 'right', 700);
+      }
     });
 
     // Minimap, bottom left.
@@ -635,15 +683,33 @@
     var kmh = Math.round(Math.abs(player.speed) * 0.32);
     text(ctx, String(kmh), 1218, 606, 46, player.boostTime > 0 ? '#ff8a3d' : '#fff7e6', 'center', 900);
     text(ctx, 'km/h', 1218, 640, 16, 'rgba(255,247,230,0.8)', 'center', 600);
-    // Drift charge meter under the speed.
+    // Drift charge meter under the speed (three tiers, MAX last).
     if (player.drifting || player.driftTier > 0) {
       ctx.fillStyle = 'rgba(255,247,230,0.2)';
       roundRect(ctx, 1168, 662, 100, 10, 5); ctx.fill();
-      var charge = LK.clamp(player.driftCharge / (LK.KART.driftChargeTime * 2), 0, 1);
-      ctx.fillStyle = player.driftTier === 2 ? '#ff8a3d'
+      var charge = LK.clamp(player.driftCharge / (LK.KART.driftChargeTime * 3), 0, 1);
+      ctx.fillStyle = player.driftTier === 3 ? '#ff9ecf'
+        : player.driftTier === 2 ? '#ff8a3d'
         : player.driftTier === 1 ? '#7fd8ff' : '#ffffff';
       roundRect(ctx, 1168, 662, 100 * charge, 10, 5); ctx.fill();
-      text(ctx, 'DRIFT', 1218, 686, 12, '#fff7e6', 'center', 900);
+      // Tier ticks so the next boost level is always in sight.
+      ctx.fillStyle = 'rgba(23,18,51,0.75)';
+      [1 / 3, 2 / 3].forEach(function (frac) {
+        ctx.fillRect(1168 + 100 * frac - 1, 662, 2, 10);
+      });
+      text(ctx, player.driftTier === 3 ? 'DRIFT MAX!' : 'DRIFT', 1218, 686, 12,
+        player.driftTier === 3 ? '#ff9ecf' : '#fff7e6', 'center', 900);
+    }
+    // Slipstream charge: a centre pill that fills while you hold
+    // a rival's tow, clear of the item slot and controls reminder.
+    if (player.drafting || player.slipCharge > 0.05) {
+      panel(ctx, 530, 626, 220, 44, 'rgba(20,52,80,0.85)');
+      text(ctx, 'SLIPSTREAM', 640, 640, 13, '#bfefff', 'center', 900);
+      ctx.fillStyle = 'rgba(255,247,230,0.2)';
+      roundRect(ctx, 552, 652, 176, 9, 4); ctx.fill();
+      var tow = LK.clamp(player.slipCharge / LK.KART.slipChargeTime, 0, 1);
+      ctx.fillStyle = '#7fd8ff';
+      roundRect(ctx, 552, 652, 176 * tow, 9, 4); ctx.fill();
     }
 
     // Position-change toast beside the standings.
@@ -888,12 +954,34 @@
       ctx.scale(scale, scale);
       outlinedText(ctx, String(Math.max(1, number)), 0, 0, 150, '#ffd23f');
       ctx.restore();
+      // Rocket-start rev meter: feather ↑ so the needle sits in
+      // the green sweet zone at GO; the red end spins your wheels.
+      var meterX = 440, meterW = 400, meterY = 578;
+      panel(ctx, meterX - 18, meterY - 34, meterW + 36, 80, 'rgba(23,18,51,0.82)');
+      text(ctx, 'ROCKET START — needle in the green at GO!',
+        640, meterY - 16, 16, '#ffd6f2', 'center', 900);
+      ctx.fillStyle = 'rgba(255,247,230,0.18)';
+      roundRect(ctx, meterX, meterY, meterW, 20, 10); ctx.fill();
+      ctx.fillStyle = 'rgba(155,225,93,0.85)';
+      ctx.fillRect(meterX + meterW * LK.KART.startSweetLo, meterY,
+        meterW * (LK.KART.startSweetHi - LK.KART.startSweetLo), 20);
+      ctx.fillStyle = 'rgba(255,90,60,0.9)';
+      ctx.fillRect(meterX + meterW * LK.KART.startOverRev, meterY,
+        meterW * (1 - LK.KART.startOverRev), 20);
+      var needleX = meterX + meterW * LK.clamp(G.startRev || 0, 0, 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = 'rgba(23,18,51,0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(needleX - 8, meterY - 6);
+      ctx.lineTo(needleX + 8, meterY - 6);
+      ctx.lineTo(needleX, meterY + 8);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillRect(needleX - 2, meterY, 4, 20);
       outlinedText(ctx, (G.cup ? '★ CUP ROUND ' + (G.cup.round + 1) + ' / ' +
           LK.TRACK_DEFS.length + '  ·  ' : '') +
           G.track.name + '  ·  ' + LK.TOTAL_LAPS + ' laps  ·  8 karts',
-        640, 638, 26, '#fff7e6');
-      text(ctx, 'Hold ↑ to launch. First item boxes are just past the finish line!',
-        640, 670, 19, 'rgba(255,247,230,0.9)', 'center', 600);
+        640, 650, 26, '#fff7e6');
     } else {
       outlinedText(ctx, 'GO!', 640, 300, 150, '#9be15d');
     }
@@ -922,6 +1010,8 @@
       text(ctx, button.label, button.x + button.w / 2, button.y + button.h / 2 + 1,
         25, '#fff7e6', 'center', 800);
     });
+    text(ctx, 'Arrows/WASD drive · Space item · Shift drift (hold for MAX tier)',
+      640, 528, 15, 'rgba(255,247,230,0.8)', 'center', 600);
   };
 
   // Results text for one kart: a real finish time once crossed,

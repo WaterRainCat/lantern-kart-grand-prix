@@ -2,9 +2,10 @@
 // items|end). Each scene arranges a real race state — same karts,
 // items, HUD and renderer as live play — then freezes it, so the
 // screenshots in screenshots/ are honest renders of the game.
-// Together they tour the game: cup round one on the harbour grid,
-// a snowy final-lap drift past an ink slick, the pine shortcut
-// gamble, and the Festival Cup final podium.
+// Together they tour the game: cup round one on the harbour grid
+// with the rocket-start needle in the sweet zone, a snowy final-lap
+// MAX-tier drift in a rival's slipstream past an ink slick, the
+// pine shortcut gamble, and the Festival Cup final podium.
 (function () {
   'use strict';
   var LK = window.LK;
@@ -41,6 +42,7 @@
     G.cup = { round: 0, points: {}, lastPoints: null };
     G.mode = 'countdown';
     G.countdown = 2.55;
+    G.startRev = 0.69; // needle parked in the rocket-start sweet zone
     G.raceTime = 0;
     G.time = 12.4;
     var focus = LK.pointAt(G.track, -30, 0);
@@ -50,9 +52,10 @@
   }
 
   // Mid-race on the snowy bamboo ridge: final lap, mid-drift at
-  // tier 2 (orange smoke, DRIFT meter full) in 3rd with a chili in
-  // the slot, an ink slick glistening in the racing line ahead,
-  // snowfall over the bamboo and a position-gain toast still up.
+  // the rainbow MAX tier (DRIFT MAX! meter full) in 3rd, holding
+  // the kart ahead's slipstream, a chili in the slot, an ink slick
+  // glistening in the racing line ahead, snowfall over the bamboo
+  // and a position-gain toast still up.
   function shotPlay(G) {
     G.trackIndex = 2;
     G.cupMode = true;
@@ -69,20 +72,24 @@
     me.item = 'chili';
     me.drifting = true;
     me.driftDir = -1;
-    me.driftCharge = LK.KART.driftChargeTime * 2 + 0.12;
-    me.driftTier = 2;
+    me.driftCharge = LK.KART.driftChargeTime * 3 + 0.12;
+    me.driftTier = 3;
+    me.drafting = true;
+    me.slipCharge = LK.KART.slipChargeTime * 0.72;
     me.steerVisual = -0.8;
     me.bestLap = 12.4;
     me.lastLap = 12.9;
-    // Orange drift smoke trailing behind the kart.
+    // Rainbow MAX-tier drift smoke trailing behind the kart.
+    var rainbow = ['rgba(255,110,160,0.92)', 'rgba(255,190,80,0.92)',
+      'rgba(150,230,140,0.92)', 'rgba(120,200,255,0.92)', 'rgba(200,150,255,0.92)'];
     for (var s = 0; s < 30; s++) {
       var back = 26 + s * 7.5;
       G.particles.push({
         x: me.x - Math.cos(me.angle) * back + (G.rng() - 0.5) * 26,
         y: me.y - Math.sin(me.angle) * back + (G.rng() - 0.5) * 26,
         vx: 0, vy: -8,
-        life: 0.08 + s * 0.02, maxLife: 0.95,
-        size: 8 + s * 0.35, colour: 'rgba(255,150,60,0.9)', smoke: true
+        life: 0.02 + s * 0.009, maxLife: 0.95,
+        size: 10 + s * 0.42, colour: rainbow[s % rainbow.length], smoke: true
       });
     }
     var placements = [
@@ -211,7 +218,8 @@
     });
     LK.updateRanking(G);
     G.bestLapStored = 11.8;
-    G.newAchievements = [{ label: 'Cup Champion' }, { label: 'Drift Star' }];
+    G.newAchievements = [{ label: 'Cup Champion' }, { label: 'Drift Star' },
+      { label: 'Perfect Start' }];
     var focus = LK.pointAt(G.track, 1180, 0);
     for (var c = 0; c < 130; c++) {
       G.particles.push({

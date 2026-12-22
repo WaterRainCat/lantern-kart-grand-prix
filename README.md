@@ -23,7 +23,8 @@ back for championship points — then race.
 | --- | --- |
 | Arrow keys / WASD | Steer, accelerate, brake / reverse |
 | Space (or X / J) | Use the item in your slot |
-| Shift (hold while steering) | Drift — charge tiers, release for a boost |
+| Shift (hold while steering) | Drift — charge tiers (hold longest for rainbow MAX), release for a boost |
+| ↑ / W during countdown | Feather the rev needle into the green for a rocket start |
 | R | Reset kart to the track |
 | C | Toggle Festival Cup mode (title screen) |
 | P / Esc | Pause (countdown included) |
@@ -56,18 +57,28 @@ back for championship points — then race.
     5 seconds and is spent once it has caught two karts. Karts
     through it lose all grip and fishtail wide (a shield eats it).
 - **Feel.** Drift with intent: hold Shift through a bend, watch the
-  smoke turn white → blue → orange, release for a tiered boost. Grass
-  slows you, dirt is in between, and a hit spins you exactly once.
-  Gaining a place pops a toast by the standings with a little chirp.
-- **Full race flow.** Title/select screen, countdown lights on the
-  grid, live HUD (lap counter, position, standings, minimap, item slot,
-  speed, drift meter), final-lap call, chequered finish gantry, podium
-  with results table, confetti and fireworks, and a per-track best lap
-  kept in `localStorage`.
+  smoke turn white → blue → orange → rainbow MAX, release for a
+  tiered boost. Grass slows you, dirt is in between, and a hit spins
+  you exactly once. Gaining a place pops a toast by the standings
+  with a little chirp.
+- **Rocket start & slipstream.** On the grid, feather the throttle
+  so the rev needle sits in the green sweet zone at GO for a launch
+  boost — pin it in the red and your wheels spin; rivals roll for
+  their own launches by skill. In the race, tuck in directly behind
+  a rival to charge a slipstream, then burst past: everyone can
+  draft, and a cooldown after each burst stops draft chains.
+- **Full race flow.** Title/select screen, countdown lights and a
+  rocket-start rev meter on the grid, live HUD (lap counter with
+  last-lap delta, position, standings with live time gaps, minimap
+  with item boxes and hazards, item slot, speed, drift and
+  slipstream meters), final-lap call, chequered finish gantry,
+  podium with results table, confetti and fireworks, and a per-track
+  best lap kept in `localStorage`.
 - **Profile & achievements.** Races, wins, podiums and cups persist in
-  `localStorage` alongside eight achievements (Clean Whiskers,
-  Shortcut Gambler, Drift Star, Ink Master, Cup Champion…), announced
-  on the finish screen and counted on the title screen.
+  `localStorage` alongside ten achievements (Clean Whiskers,
+  Shortcut Gambler, Drift Star, Ink Master, Cup Champion, Perfect
+  Start, Slipstream Ace…), announced on the finish screen and
+  counted on the title screen.
 - **Sound.** A generative pentatonic festival tune, a speed-tracking
   engine, and synthesised item/drift/countdown effects — all WebAudio,
   all original.

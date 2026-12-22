@@ -25,8 +25,17 @@
     grip: 7.5,             // how fast velocity aligns with the nose
     driftGrip: 2.1,        // loose while drifting, so the kart slides
     driftSteerBonus: 1.45,
-    driftChargeTime: 0.85, // seconds of drift per boost tier
+    driftChargeTime: 0.85, // seconds of drift per boost tier (3 tiers)
     boostSpeed: 545,
+    // Rocket start: rev in the sweet zone at GO for a launch boost;
+    // pin it into the red and the wheels spin instead. Rivals roll
+    // for their own launch, scaled by skill, so it stays fair.
+    startSweetLo: 0.52, startSweetHi: 0.86, startOverRev: 0.96,
+    startBoostTime: 0.95, startBoostPower: 0.86,
+    // Slipstream: tuck in behind a rival, hold the tow to charge,
+    // then burst past. Everyone can draft; a cooldown stops chains.
+    slipRange: 165, slipChargeTime: 1.1, slipCooldown: 6,
+    slipBoostTime: 0.7, slipBoostPower: 0.82,
     spinTime: 1.15,        // a hit spins you exactly once, for this long
     itemBoxRadius: 30,
     itemBoxRespawn: 6
@@ -87,7 +96,9 @@
     { id: 'shortcut',     label: 'Shortcut Gambler', blurb: 'Take the dirt shortcut and finish.' },
     { id: 'drift-star',   label: 'Drift Star',    blurb: 'Release three drift boosts in one race.' },
     { id: 'ink-master',   label: 'Ink Master',    blurb: 'Catch a rival with your ink slick.' },
-    { id: 'cup-champion', label: 'Cup Champion',  blurb: 'Win the three-circuit Festival Cup.' }
+    { id: 'cup-champion', label: 'Cup Champion',  blurb: 'Win the three-circuit Festival Cup.' },
+    { id: 'perfect-start', label: 'Perfect Start', blurb: 'Launch in the rev sweet zone at GO.' },
+    { id: 'slipstream-ace', label: 'Slipstream Ace', blurb: 'Burst out of two slipstreams in one race.' }
   ];
 
   // Deterministic little RNG so screenshot scenes and decoration

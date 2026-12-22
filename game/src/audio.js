@@ -191,4 +191,24 @@
     tone(783.99, now(), 0.12, 'triangle', 0.13);
     tone(1174.66, now() + 0.08, 0.18, 'triangle', 0.13);
   };
+  // Slipstream burst: a rising whoosh as the tow lets go.
+  LK.audio.slipstream = function () {
+    if (!ready()) return;
+    noiseBurst(0.45, 0.13, 2600);
+    tone(440, now(), 0.4, 'sine', 0.1, 990);
+  };
+  // Perfect rocket start: bright arpeggio over the GO beep.
+  LK.audio.perfectStart = function () {
+    if (!ready()) return;
+    [659.25, 880, 1318.5].forEach(function (freq, i) {
+      tone(freq, now() + i * 0.07, 0.32, 'triangle', 0.17);
+    });
+    noiseBurst(0.35, 0.08, 2000);
+  };
+  // Over-revved launch: tyres squealing in place.
+  LK.audio.overRev = function () {
+    if (!ready()) return;
+    noiseBurst(0.55, 0.16, 3400);
+    tone(980, now(), 0.5, 'sawtooth', 0.05, 620);
+  };
 })();

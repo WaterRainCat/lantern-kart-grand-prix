@@ -35,6 +35,7 @@
         spinTime: 0, spinAngle: 0,
         slideTime: 0, slickCooldown: 0,
         drifting: false, driftDir: 0, driftCharge: 0, driftTier: 0,
+        slipCharge: 0, slipCooldown: 0, drafting: false,
         surface: 'asphalt', prevSurface: 'asphalt',
         finished: false, finishTime: null, resetCount: 0,
         bumpCooldown: 0, exhaustTimer: 0,
@@ -229,10 +230,20 @@
       if (kart.drifting) {
         if (!controls.drift || forward < 130) {
           if (kart.driftTier > 0) {
-            kart.boostTime = Math.max(kart.boostTime, 0.5 + kart.driftTier * 0.45);
-            kart.boostPower = 0.72 + kart.driftTier * 0.28;
+            // Tier table (time, power): 1 blue, 2 orange, 3 the
+            // rainbow MAX tier for a long held drift. Power grows
+            // gently so tier 3 rewards nerve without breaking away.
+            var tiers = [[0, 0], [0.95, 1.0], [1.4, 1.28], [1.85, 1.36]];
+            // Same no-downgrade rule as the chili: releasing a low
+            // tier while a stronger boost still burns keeps the
+            // stronger power; stale power from an expired boost
+            // does not count.
+            kart.boostPower = Math.max(kart.boostTime > 0 ? kart.boostPower : 0,
+              tiers[kart.driftTier][1]);
+            kart.boostTime = Math.max(kart.boostTime, tiers[kart.driftTier][0]);
             if (kart.isPlayer && G.raceStats) G.raceStats.driftBoosts++;
-            LK.spawnBurst(G, kart.x, kart.y, kart.driftTier > 1 ? '#ff8a3d' : '#7fd8ff', 16, 150);
+            LK.spawnBurst(G, kart.x, kart.y,
+              kart.driftTier > 2 ? '#ff9ecf' : kart.driftTier > 1 ? '#ff8a3d' : '#7fd8ff', 16, 150);
             if (kart.isPlayer) LK.audio.boost();
           }
           kart.drifting = false;
@@ -240,11 +251,17 @@
           kart.driftTier = 0;
         } else {
           kart.driftCharge += dt;
-          kart.driftTier = kart.driftCharge >= K.driftChargeTime * 2 ? 2
+          kart.driftTier = kart.driftCharge >= K.driftChargeTime * 3 ? 3
+            : kart.driftCharge >= K.driftChargeTime * 2 ? 2
             : (kart.driftCharge >= K.driftChargeTime ? 1 : 0);
           var driftSteer = kart.driftDir * (0.72 + 0.38 * controls.steer * kart.driftDir);
           kart.angle += driftSteer * K.steerRate * K.driftSteerBonus * speedFactor * dt;
-          var smokeColour = kart.driftTier === 2 ? 'rgba(255,150,60,0.85)'
+          // Tier 3 smoke cycles rainbow hues so MAX reads instantly.
+          var rainbow = ['rgba(255,110,160,0.9)', 'rgba(255,190,80,0.9)',
+            'rgba(150,230,140,0.9)', 'rgba(120,200,255,0.9)', 'rgba(200,150,255,0.9)'];
+          var smokeColour = kart.driftTier === 3
+            ? rainbow[Math.floor(G.time * 9 + kart.racerIndex) % rainbow.length]
+            : kart.driftTier === 2 ? 'rgba(255,150,60,0.85)'
             : kart.driftTier === 1 ? 'rgba(127,216,255,0.85)' : 'rgba(255,255,255,0.8)';
           LK.spawnSmoke(G, kart.x - cos * 22, kart.y - sin * 22, smokeColour);
           if (kart.isPlayer) LK.audio.drift();
@@ -407,6 +424,8 @@
     kart.drifting = false;
     kart.driftCharge = 0;
     kart.driftTier = 0;
+    kart.slipCharge = 0;
+    kart.drafting = false;
     kart.ai.progressMark = kart.progress;
     kart.ai.stuckTimer = 0;
     LK.spawnBurst(G, kart.x, kart.y, '#ffffff', 14, 130);
@@ -428,6 +447,70 @@
     return sorted;
   };
 
+  // Slipstream: tuck in close behind a rival at speed and the tow
+  // charges; hold it for slipChargeTime and you burst out with a
+  // short boost. Geometry is strict — directly behind, similar
+  // heading, not on grass — so it rewards lining up an overtake
+  // rather than merely being near someone. A per-kart cooldown
+  // after each burst stops draft chains from deciding the race.
+  function updateSlipstream(G, kart, dt) {
+    var K = LK.KART;
+    kart.slipCooldown = Math.max(0, (kart.slipCooldown || 0) - dt);
+    var towing = false;
+    if (kart.slipCooldown <= 0 && kart.spinTime <= 0 && !kart.finished &&
+        kart.speed > 210 && kart.surface !== 'grass') {
+      var cos = Math.cos(kart.angle), sin = Math.sin(kart.angle);
+      for (var i = 0; i < G.karts.length; i++) {
+        var other = G.karts[i];
+        if (other === kart || other.finished) continue;
+        var dx = other.x - kart.x, dy = other.y - kart.y;
+        var dist = Math.hypot(dx, dy);
+        if (dist < 52 || dist > K.slipRange) continue;
+        // Rival must be ahead of the nose and roughly in line.
+        var aheadDot = (dx * cos + dy * sin) / dist;
+        var sideDot = Math.abs(-dx * sin + dy * cos);
+        if (aheadDot > 0.86 && sideDot < 46 &&
+            Math.abs(LK.angleDelta(kart.angle, other.angle)) < 0.7) {
+          towing = true;
+          break;
+        }
+      }
+    }
+    kart.drafting = towing;
+    if (!towing) {
+      kart.slipCharge = Math.max(0, (kart.slipCharge || 0) - dt * 1.6);
+      return;
+    }
+    kart.slipCharge = (kart.slipCharge || 0) + dt;
+    // Wind streaks streaming past the kart while the tow builds.
+    if (G.rng() < 0.8) {
+      LK.spawnSmoke(G,
+        kart.x + Math.cos(kart.angle) * 30 + (G.rng() - 0.5) * 44,
+        kart.y + Math.sin(kart.angle) * 30 + (G.rng() - 0.5) * 44,
+        'rgba(190,235,255,0.85)');
+    }
+    if (kart.slipCharge >= K.slipChargeTime) {
+      kart.slipCharge = 0;
+      kart.slipCooldown = K.slipCooldown;
+      kart.drafting = false;
+      // Same no-downgrade rule as the chili / drift release: a
+      // stronger boost still burning keeps its power, but stale
+      // power from an expired boost (e.g. a MAX drift) must not
+      // resurrect. Power first, then time — gating on boostTime
+      // only works before the new boost time is written.
+      kart.boostPower = Math.max(kart.boostTime > 0 ? kart.boostPower : 0,
+        K.slipBoostPower);
+      kart.boostTime = Math.max(kart.boostTime, K.slipBoostTime);
+      LK.spawnBurst(G, kart.x, kart.y, '#bfefff', 18, 170);
+      if (kart.isPlayer) {
+        if (G.raceStats) G.raceStats.slipstreams = (G.raceStats.slipstreams || 0) + 1;
+        G.banner = 'Slipstream burst!';
+        G.bannerTime = Math.max(G.bannerTime, 1.1);
+        LK.audio.slipstream();
+      }
+    }
+  }
+
   LK.updateKarts = function (G, dt, playerControls) {
     G.karts.forEach(function (kart) {
       var controls;
@@ -441,6 +524,7 @@
       }
       driveKart(G, kart, controls, dt);
       updateProgress(G, kart);
+      updateSlipstream(G, kart, dt);
       if (!kart.isPlayer && !kart.finished) {
         if (kart.progress > kart.ai.progressMark + 40) {
           kart.ai.progressMark = kart.progress;
