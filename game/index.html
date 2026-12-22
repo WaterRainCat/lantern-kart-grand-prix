@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Kart Grand Prix — a tiny festival kart racer</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="game" width="1280" height="720" aria-label="Lantern Kart Grand Prix game canvas"></canvas>
+  <div id="touch-controls" role="group" aria-label="Touch driving controls">
+    <div class="touch-cluster left-cluster">
+      <button id="btn-left" type="button" aria-label="Steer left">&#9664;</button>
+      <button id="btn-right" type="button" aria-label="Steer right">&#9654;</button>
+    </div>
+    <div class="touch-cluster right-cluster">
+      <button id="btn-drift" type="button">DRIFT</button>
+      <button id="btn-item" type="button">ITEM</button>
+      <button id="btn-brake" type="button">BRAKE</button>
+      <button id="btn-gas" type="button">GAS</button>
+    </div>
+  </div>
+  <p id="fallback">Lantern Kart Grand Prix needs JavaScript and a canvas. Arrow keys or WASD drive, Space uses an item, Shift drifts.</p>
+</main>
+<script src="src/config.js"></script>
+<script src="src/track.js"></script>
+<script src="src/items.js"></script>
+<script src="src/karts.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/input.js"></script>
+<script src="src/render.js"></script>
+<script src="src/shots.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

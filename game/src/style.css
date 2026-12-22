@@ -1,0 +1,55 @@
+/* Lantern Kart Grand Prix — page shell. The game itself is one canvas;
+   this file only frames it, letterboxes it, and lays out touch buttons. */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  background: #171233 radial-gradient(1200px 700px at 50% 30%, #34246e 0%, #171233 62%, #0d0924 100%);
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+  color: #fff7e6;
+}
+#stage {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  margin: 0 auto;
+  top: 50%;
+  transform: translateY(-50%);
+}
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(255, 190, 92, 0.35);
+  background: #79b657;
+  touch-action: none;
+  cursor: pointer;
+}
+#fallback { display: none; }
+#touch-controls {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: none;
+  justify-content: space-between;
+  padding: 0 14px 14px;
+  pointer-events: none;
+}
+body.touch #touch-controls { display: flex; }
+.touch-cluster { display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
+.touch-cluster button {
+  pointer-events: auto;
+  min-width: 58px;
+  height: 58px;
+  padding: 0 12px;
+  border: 2px solid rgba(255, 247, 230, 0.75);
+  border-radius: 16px;
+  background: rgba(23, 18, 51, 0.55);
+  color: #fff7e6;
+  font: 700 14px "Trebuchet MS", system-ui, sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touch-cluster button.held { background: rgba(255, 166, 66, 0.8); color: #2a1600; }
+#btn-gas { height: 76px; background: rgba(46, 139, 87, 0.65); }

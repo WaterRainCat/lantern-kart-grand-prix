@@ -1,0 +1,215 @@
+// shots.js — deterministic screenshot scenes (?shot=start|play|
+// items|end). Each scene arranges a real race state — same karts,
+// items, HUD and renderer as live play — then freezes it, so the
+// screenshots in screenshots/ are honest renders of the game.
+(function () {
+  'use strict';
+  var LK = window.LK;
+
+  // Park a kart at a lap distance and lateral offset with consistent
+  // progress, lap and sampler hint, as if it had driven there.
+  function placeKart(G, kart, along, lateral, lapsDone) {
+    var len = G.track.length;
+    var wrapped = ((along % len) + len) % len;
+    var point = LK.pointAt(G.track, wrapped, lateral);
+    kart.x = point.x; kart.y = point.y; kart.angle = point.angle;
+    kart.vx = Math.cos(point.angle) * kart.speed;
+    kart.vy = Math.sin(point.angle) * kart.speed;
+    kart.prevAlong = wrapped;
+    kart.progress = lapsDone * len + along;
+    kart.lap = lapsDone + 1;
+    kart.lapStart = Math.max(0, G.raceTime - 31);
+    kart.sampleHint = LK.nearestOnTrack(G.track, kart.x, kart.y).index;
+    kart.surface = LK.surfaceAt(G.track, kart.x, kart.y, kart.sampleHint).surface;
+    kart.prevSurface = kart.surface;
+  }
+
+  function player(G) {
+    return G.karts.find(function (k) { return k.isPlayer; });
+  }
+  function rival(G, racerIndex) {
+    return G.karts.find(function (k) { return k.racerIndex === racerIndex; });
+  }
+
+  // Cover shot: the full grid under the FINISH gantry, countdown
+  // lights lit, first item boxes waiting past the line, HUD live.
+  function shotStart(G) {
+    G.mode = 'countdown';
+    G.countdown = 2.55;
+    G.raceTime = 0;
+    G.time = 12.4;
+    var focus = LK.pointAt(G.track, -30, 0);
+    G.camera = { x: focus.x + 30, y: focus.y - 108, zoom: 0.79 };
+    G.banner = '';
+    G.bannerTime = 0;
+  }
+
+  // Mid-race on the harbour loop: final lap, mid-drift at tier 2
+  // (orange smoke, DRIFT meter full) in 3rd with a chili in the
+  // slot, a bubble trap waiting in the racing line ahead and a
+  // fresh row of item boxes beyond it.
+  function shotPlay(G) {
+    var len = G.track.length;
+    G.mode = 'race';
+    G.raceTime = 52.6;
+    G.time = 40.2;
+    var base = len * 0.222;
+    var me = player(G);
+    me.speed = 374;
+    placeKart(G, me, base, 14, LK.TOTAL_LAPS - 1);
+    me.item = 'chili';
+    me.drifting = true;
+    me.driftDir = -1;
+    me.driftCharge = LK.KART.driftChargeTime * 2 + 0.12;
+    me.driftTier = 2;
+    me.steerVisual = -0.8;
+    me.bestLap = 12.4;
+    me.lastLap = 12.9;
+    // Orange drift smoke trailing behind the kart.
+    for (var s = 0; s < 30; s++) {
+      var back = 26 + s * 7.5;
+      G.particles.push({
+        x: me.x - Math.cos(me.angle) * back + (G.rng() - 0.5) * 26,
+        y: me.y - Math.sin(me.angle) * back + (G.rng() - 0.5) * 26,
+        vx: 0, vy: -8,
+        life: 0.08 + s * 0.02, maxLife: 0.95,
+        size: 8 + s * 0.35, colour: 'rgba(255,150,60,0.9)', smoke: true
+      });
+    }
+    var placements = [
+      [1, 258, 34], [3, 158, -46], [2, -142, 44], [4, -236, -40],
+      [5, -332, 26], [6, -436, -22], [7, -538, 38]
+    ];
+    placements.forEach(function (entry) {
+      var kart = rival(G, entry[0]);
+      kart.speed = 360;
+      placeKart(G, kart, base + entry[1], entry[2], LK.TOTAL_LAPS - 1);
+      kart.bestLap = 12.1 + entry[0] * 0.22;
+    });
+    rival(G, 3).item = 'bubble';
+    // A bubble trap already dropped in the player's path, clear of
+    // the karts around it so it reads at a glance.
+    var trapSpot = LK.pointAt(G.track, base + 92, 54);
+    G.traps.push({ x: trapSpot.x, y: trapSpot.y, owner: rival(G, 3), age: 2, phase: 1.3 });
+    LK.updateRanking(G);
+    G.banner = 'Final lap!';
+    G.bannerTime = 1.7;
+    G.camera = { x: me.x + Math.cos(me.angle) * 56, y: me.y + Math.sin(me.angle) * 56 - 64, zoom: 0.9 };
+  }
+
+  // The shortcut gamble on the night track: the player cuts the
+  // hairpin on dirt while rivals take the paved loop, a paper plane
+  // is already hunting the leader and a bubble guards the exit.
+  function shotItems(G) {
+    G.trackIndex = 1;
+    LK.newRace(G);
+    var len = G.track.length;
+    var sc = G.track.shortcut;
+    G.mode = 'race';
+    G.raceTime = 30.8;
+    G.time = 55.7;
+    var me = player(G);
+    var mid = sc.samples[Math.floor(sc.samples.length * 0.52)];
+    var exit = sc.samples[sc.samples.length - 1];
+    me.speed = 298;
+    me.x = mid.x; me.y = mid.y;
+    me.angle = Math.atan2(exit.y - mid.y, exit.x - mid.x);
+    var span = ((sc.toAlong - sc.fromAlong) + len) % len;
+    me.prevAlong = (sc.fromAlong + span * 0.52) % len;
+    me.progress = len * 2 + me.prevAlong;
+    me.lap = 3;
+    me.surface = 'dirt';
+    me.prevSurface = 'dirt';
+    me.sampleHint = LK.nearestOnTrack(G.track, me.x, me.y).index;
+    // The paper plane is already away, so the slot is empty.
+    me.item = null;
+    me.shield = true;
+    me.bestLap = 13.2;
+    me.lastLap = 13.6;
+    // Leader on the paved hairpin, just ahead on progress.
+    var leader = rival(G, 1);
+    leader.speed = 350;
+    placeKart(G, leader, sc.fromAlong + span * 0.78, 24, 2);
+    leader.item = 'shield';
+    leader.shield = true;
+    var chasers = [[2, -170, -40], [3, -300, 34], [4, -435, -26],
+                   [5, -580, 40], [6, -745, -34], [7, -930, 22]];
+    chasers.forEach(function (entry) {
+      var kart = rival(G, entry[0]);
+      kart.speed = 345;
+      placeKart(G, kart, sc.fromAlong + entry[1], entry[2], 2);
+      kart.bestLap = 12.8 + entry[0] * 0.2;
+    });
+    rival(G, 2).item = 'chili';
+    rival(G, 2).boostTime = 0.8;
+    rival(G, 2).boostPower = 1;
+    // Plane in flight toward the leader, bubble at the shortcut exit.
+    G.planes.push({
+      x: mid.x + 34, y: mid.y - 96, angle: -Math.PI / 2 + 0.35,
+      speed: 520, owner: me, target: leader, life: 5
+    });
+    var exitSpot = sc.samples[Math.floor(sc.samples.length * 0.76)];
+    G.traps.push({ x: exitSpot.x + 18, y: exitSpot.y, owner: leader, age: 3, phase: 2.1 });
+    LK.updateRanking(G);
+    G.banner = 'Paper plane away!';
+    G.bannerTime = 1.8;
+    G.camera = { x: me.x + 110, y: me.y + 6, zoom: 0.84 };
+  }
+
+  // Podium: player wins and the whole field has crossed — every
+  // finish time is in the past relative to the race clock, which
+  // sits at the last kart's finish, confetti over the straight.
+  function shotEnd(G) {
+    G.mode = 'finish';
+    var winTime = 62.4;
+    var gaps = [0.8, 1.7, 3.0, 4.4, 6.2, 8.5, 10.6];
+    G.raceTime = winTime + gaps[gaps.length - 1];
+    G.time = 80.3;
+    var me = player(G);
+    me.speed = 120;
+    placeKart(G, me, 420, -20, LK.TOTAL_LAPS);
+    me.finished = true;
+    me.finishTime = winTime;
+    me.bestLap = 12.1;
+    me.lastLap = 12.4;
+    [1, 3, 2, 4, 5, 6, 7].forEach(function (racerIndex, i) {
+      var kart = rival(G, racerIndex);
+      kart.speed = 110;
+      // Parked past the line in finishing order, further past for
+      // earlier finishers who have had longer to cruise.
+      placeKart(G, kart, 420 - gaps[i] * 26, (i % 2 ? 40 : -42), LK.TOTAL_LAPS);
+      kart.finished = true;
+      kart.finishTime = winTime + gaps[i];
+      kart.bestLap = 12.3 + i * 0.35;
+    });
+    LK.updateRanking(G);
+    G.bestLapStored = 11.8;
+    var focus = LK.pointAt(G.track, 1180, 0);
+    for (var c = 0; c < 130; c++) {
+      G.particles.push({
+        x: focus.x + (G.rng() - 0.5) * 1500,
+        y: focus.y + (G.rng() - 0.5) * 800,
+        vx: (G.rng() - 0.5) * 60, vy: 40 + G.rng() * 90,
+        life: G.rng() * 0.8, maxLife: 2.4,
+        size: 4 + G.rng() * 5,
+        colour: ['#ffd23f', '#ff8a5c', '#7fd8ff', '#9be15d', '#ff9ecf'][c % 5]
+      });
+    }
+    G.camera = { x: focus.x, y: focus.y - 60, zoom: 0.9 };
+    G.banner = '';
+    G.bannerTime = 0;
+  }
+
+  LK.applyShot = function (G, name) {
+    G.rng = LK.makeRng(20261222);
+    G.trackIndex = 0;
+    LK.newRace(G);
+    if (name === 'start') shotStart(G);
+    else if (name === 'play') shotPlay(G);
+    else if (name === 'items') shotItems(G);
+    else if (name === 'end') shotEnd(G);
+    else return false;
+    G.frozen = true;
+    return true;
+  };
+})();
