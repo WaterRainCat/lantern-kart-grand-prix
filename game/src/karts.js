@@ -12,7 +12,10 @@
   var GRID_ORDER = [1, 2, 3, 4, 0, 5, 6, 7];
 
   LK.createKarts = function (G) {
-    return GRID_ORDER.map(function (racerIndex, slotIndex) {
+    // Time Trial is solo: just you, the ghost and the clock,
+    // from pole slot so the empty grid reads as a time attack.
+    var grid = G.raceMode === 'trial' ? [0] : GRID_ORDER;
+    return grid.map(function (racerIndex, slotIndex) {
       var racer = LK.RACERS[racerIndex];
       var slot = G.track.gridSlots[slotIndex];
       var row = Math.floor(slotIndex / 2), col = slotIndex % 2;
@@ -23,6 +26,7 @@
         name: racer.name,
         trait: racer.trait || '',
         isPlayer: racerIndex === 0,
+        golden: !!colours.locked, // the earned golden kart sparkles
         body: colours.body, trim: colours.trim, helmet: colours.helmet,
         x: slot.x, y: slot.y, angle: slot.angle,
         vx: 0, vy: 0, speed: 0, steerVisual: 0,
@@ -41,6 +45,7 @@
         surface: 'asphalt', prevSurface: 'asphalt',
         finished: false, finishTime: null, resetCount: 0,
         bumpCooldown: 0, exhaustTimer: 0,
+        speech: '', speechTime: 0, speechCooldown: 0,
         ai: {
           skill: racer.skill,
           // Personality (config.js): style numbers, never pace.
@@ -63,6 +68,26 @@
     });
   };
 
+  // Rival speech bubbles (config.js QUIPS): one short line over
+  // the kart on a pass, a hit or the finish. Throttled twice —
+  // per kart, and one bubble at a time across the field — so a
+  // busy pack never turns into a chat room. The global throttle
+  // outlasts the bubble itself (2.3 s vs 2.2 s shown) and no
+  // kind is exempt, finish included, so two bubbles can never
+  // overlap. Returns whether the line was actually shown.
+  LK.say = function (G, kart, kind) {
+    if (!kart || kart.isPlayer || G.raceMode === 'trial') return false;
+    var lines = LK.QUIPS[kart.racerIndex] && LK.QUIPS[kart.racerIndex][kind];
+    if (!lines || !lines.length) return false;
+    if (kart.speechTime > 0 || kart.speechCooldown > 0) return false;
+    if ((G.speechGlobal || 0) > 0) return false;
+    kart.speech = lines[Math.floor(G.rng() * lines.length)];
+    kart.speechTime = 2.2;
+    kart.speechCooldown = 8;
+    G.speechGlobal = 2.3;
+    return true;
+  };
+
   // A hit spins the kart exactly one full turn, then control returns.
   LK.spinKart = function (G, kart) {
     kart.spinTime = LK.KART.spinTime;
@@ -75,6 +100,7 @@
     kart.boostTime = 0;
     if (kart.isPlayer && G.raceStats) G.raceStats.spins++;
     LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 16, 150);
+    LK.say(G, kart, 'hit');
   };
 
   LK.kartAhead = function (G, kart) {
@@ -394,6 +420,8 @@
     }
     kart.slickCooldown = Math.max(0, kart.slickCooldown - dt);
     kart.bumpCooldown = Math.max(0, kart.bumpCooldown - dt);
+    kart.speechTime = Math.max(0, (kart.speechTime || 0) - dt);
+    kart.speechCooldown = Math.max(0, (kart.speechCooldown || 0) - dt);
 
     // Exhaust puffs while accelerating hard.
     kart.exhaustTimer -= dt;
@@ -456,6 +484,7 @@
       kart.finished = true;
       kart.finishTime = G.raceTime;
       LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 34, 230);
+      LK.say(G, kart, 'finish');
       if (kart.isPlayer && G.onPlayerFinish) G.onPlayerFinish();
     }
   }
@@ -630,6 +659,7 @@
   }
 
   LK.updateKarts = function (G, dt, playerControls) {
+    G.speechGlobal = Math.max(0, (G.speechGlobal || 0) - dt);
     G.karts.forEach(function (kart) {
       var controls;
       if (kart.isPlayer) {

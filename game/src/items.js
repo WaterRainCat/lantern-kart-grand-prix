@@ -11,7 +11,9 @@
   var LK = window.LK;
 
   LK.resetItems = function (G) {
-    G.boxes = G.track.itemSpots.map(function (spot, i) {
+    // Time Trial runs clean: no item boxes, so a medal time is
+    // pure driving — drift boosts, the line and the shortcut.
+    G.boxes = G.raceMode === 'trial' ? [] : G.track.itemSpots.map(function (spot, i) {
       return { x: spot.x, y: spot.y, active: true, timer: 0, phase: i * 0.7 };
     });
     G.traps = [];
@@ -116,6 +118,8 @@
       LK.audio.splat();
       G.banner = 'Ink slick! No grip!';
       G.bannerTime = 1.6;
+    } else if (LK.say) {
+      LK.say(G, kart, 'hit');
     }
     return true;
   };

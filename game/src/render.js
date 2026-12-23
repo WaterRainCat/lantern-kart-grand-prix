@@ -151,6 +151,27 @@
 
     ctx.restore();
 
+    // The earned golden kart sheds little gold sparkles as it
+    // goes, so the unlock reads at racing speed, not just on
+    // the title swatch.
+    if (kart.golden) {
+      ctx.save();
+      ctx.translate(kart.x, kart.y);
+      ctx.scale(scale || 1, scale || 1);
+      for (var gs = 0; gs < 5; gs++) {
+        var ga = time * 2.8 + gs * Math.PI * 2 / 5;
+        var gx = Math.cos(ga) * 44, gy = Math.sin(ga) * 34;
+        ctx.fillStyle = 'rgba(255,240,170,0.95)';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 6); ctx.lineTo(gx + 2, gy - 2);
+        ctx.lineTo(gx + 6, gy); ctx.lineTo(gx + 2, gy + 2);
+        ctx.lineTo(gx, gy + 6); ctx.lineTo(gx - 2, gy + 2);
+        ctx.lineTo(gx - 6, gy); ctx.lineTo(gx - 2, gy - 2);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Slipstream tell: pale wind arcs streaming off the nose while
     // this kart holds a rival's tow, so drafting reads at a glance.
     if (kart.drafting) {
@@ -750,6 +771,30 @@
           text(ctx, kart.trait, kart.x + 5, tagY + 8, 10.5,
             'rgba(255,214,242,0.92)', 'center', 700);
         }
+        // Speech bubble: a rival's one-liner on a pass, a hit
+        // or the finish, fading out over its last half second.
+        if (kart.speechTime > 0 && kart.speech) {
+          ctx.save();
+          ctx.globalAlpha = LK.clamp(kart.speechTime / 0.5, 0, 1);
+          ctx.font = '800 14px ' + FONT;
+          var speechW = ctx.measureText(kart.speech).width + 24;
+          var bubbleY = tagY - (showTrait ? 17 : 10) - 30;
+          ctx.fillStyle = 'rgba(255,247,230,0.96)';
+          roundRect(ctx, kart.x - speechW / 2, bubbleY - 14, speechW, 28, 14);
+          ctx.fill();
+          ctx.strokeStyle = kart.body;
+          ctx.lineWidth = 2.4;
+          roundRect(ctx, kart.x - speechW / 2, bubbleY - 14, speechW, 28, 14);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,247,230,0.96)';
+          ctx.beginPath();
+          ctx.moveTo(kart.x - 6, bubbleY + 13);
+          ctx.lineTo(kart.x + 6, bubbleY + 13);
+          ctx.lineTo(kart.x, bubbleY + 23);
+          ctx.closePath(); ctx.fill();
+          text(ctx, kart.speech, kart.x, bubbleY + 1, 14, '#23233a', 'center', 800);
+          ctx.restore();
+        }
       }
     });
     ctx.restore();
@@ -970,6 +1015,43 @@
     text(ctx, G.ghost ? '👻 chase ghost' : 'no ghost yet',
       282, sectorY + 35, 12.5, 'rgba(191,227,255,0.85)', 'right', 700);
 
+    // Time Trial panel, top right: medal targets, your stored
+    // best total, and live gold pace (projected from progress:
+    // ahead of gold pace is green, behind it pink).
+    if (G.raceMode === 'trial') {
+      var targets = LK.MEDALS[G.track.def.id];
+      panel(ctx, 992, 16, 270, 206, 'rgba(66,42,110,0.88)');
+      outlinedText(ctx, '⏱ TIME TRIAL', 1127, 46, 30, '#ffd6f2');
+      LK.MEDAL_ORDER.forEach(function (medal, i) {
+        var my = 86 + i * 30;
+        ctx.fillStyle = LK.MEDAL_COLOUR[medal];
+        ctx.beginPath(); ctx.arc(1026, my, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(23,18,51,0.6)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        text(ctx, '★', 1026, my + 1, 13, '#23233a', 'center', 900);
+        text(ctx, LK.MEDAL_LABEL[medal], 1048, my + 1, 18, '#fff7e6', 'left', 800);
+        text(ctx, LK.formatTime(targets[medal]), 1244, my + 1, 19,
+          LK.MEDAL_COLOUR[medal], 'right', 900);
+      });
+      var totalProgress = LK.TOTAL_LAPS * G.track.length;
+      var goldPace = targets.gold * LK.clamp(player.progress / totalProgress, 0, 1);
+      var paceDelta = G.raceTime - goldPace;
+      text(ctx, player.progress > 0
+        ? (paceDelta <= 0 ? '▲ ' + Math.abs(paceDelta).toFixed(1) + 's ahead of gold pace'
+          : '▼ ' + paceDelta.toFixed(1) + 's behind gold pace')
+        : 'chase the ghost, beat the clock',
+        1127, 182, 15.5,
+        player.progress <= 0 ? 'rgba(255,247,230,0.85)'
+          : paceDelta <= 0 ? '#9be15d' : '#ff9ecf', 'center', 900);
+      text(ctx, G.trialBest != null
+        ? 'your best ' + LK.formatTime(G.trialBest) +
+          (LK.medalFor(G.track.def.id, G.trialBest)
+            ? ' · ' + LK.MEDAL_LABEL[LK.medalFor(G.track.def.id, G.trialBest)] + ' medal'
+            : '')
+        : 'no trial time yet — set one!',
+        1127, 204, 14, 'rgba(255,247,230,0.85)', 'center', 700);
+    } else {
     // Position and live standings, top right.
     panel(ctx, 992, 16, 270, 206);
     outlinedText(ctx, LK.ordinal(player.position), 1062, 54, 52, '#ffd23f');
@@ -995,6 +1077,7 @@
           gap > 0 ? 'rgba(155,225,93,0.95)' : 'rgba(255,158,207,0.95)', 'right', 700);
       }
     });
+    }
 
     // Minimap, bottom left.
     drawMinimap(ctx, G, 18, 512, 252, 192);
@@ -1018,6 +1101,9 @@
       var longLabel = itemLabel.length > 12;
       text(ctx, itemLabel, slotX + (longLabel ? 8 : 0), slotY + 52,
         longLabel ? 13.5 : 15, '#fff7e6', 'center', 900);
+    } else if (G.raceMode === 'trial') {
+      outlinedText(ctx, '⏱', slotX, slotY + 2, 40, 'rgba(255,214,242,0.8)');
+      text(ctx, 'pure driving!', slotX, slotY + 52, 14, 'rgba(255,247,230,0.75)', 'center', 600);
     } else {
       outlinedText(ctx, '?', slotX, slotY + 2, 40, 'rgba(255,247,230,0.45)');
       text(ctx, 'grab a box!', slotX, slotY + 52, 14, 'rgba(255,247,230,0.75)', 'center', 600);
@@ -1130,9 +1216,10 @@
     swatchY: 238, swatchSize: 62, swatchGap: 92,
     cardY: 330, cardW: 392, cardH: 146, cardX: [40, 444, 848],
     modeButtons: [
-      { id: 'single', label: 'SINGLE RACE', x: 224, y: 488, w: 240, h: 40 },
-      { id: 'cup', label: '★ FESTIVAL CUP · 3 CIRCUITS', x: 480, y: 488, w: 300, h: 40 },
-      { id: 'difficulty', label: 'DIFFICULTY', x: 796, y: 488, w: 260, h: 40 }
+      { id: 'single', label: 'SINGLE RACE', x: 122, y: 488, w: 210, h: 40 },
+      { id: 'cup', label: '★ FESTIVAL CUP · 3 CIRCUITS', x: 344, y: 488, w: 300, h: 40 },
+      { id: 'trial', label: '⏱ TIME TRIAL', x: 656, y: 488, w: 230, h: 40 },
+      { id: 'difficulty', label: 'DIFFICULTY', x: 898, y: 488, w: 260, h: 40 }
     ],
     startButton: { x: 460, y: 538, w: 360, h: 60 }
   };
@@ -1197,6 +1284,21 @@
     if (def.weather === 'snow') {
       text(ctx, '❄ snowfall', x + 20, y + L.cardH - 16, 15, '#bfe3ff', 'left', 900);
     }
+    // Time Trial medal earned here (top-right of the card), and
+    // in trial mode the gold target to beat on this circuit.
+    var earnedMedal = G.trialMedals && G.trialMedals[def.id];
+    if (earnedMedal) {
+      ctx.fillStyle = LK.MEDAL_COLOUR[earnedMedal];
+      ctx.beginPath(); ctx.arc(x + L.cardW - 30, y + 30, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(23,18,51,0.6)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      text(ctx, '★', x + L.cardW - 30, y + 31, 17, '#23233a', 'center', 900);
+    }
+    if (G.raceMode === 'trial') {
+      text(ctx, '⏱ gold ' + LK.formatTime(LK.MEDALS[def.id].gold),
+        x + L.cardW - 18, y + L.cardH - 16, 15, '#ffd23f', 'right', 900);
+    }
   }
 
   LK.drawTitle = function (ctx, G) {
@@ -1216,7 +1318,9 @@
 
     outlinedText(ctx, 'LANTERN KART', 640, 60, 68, '#ffd23f');
     outlinedText(ctx, 'GRAND PRIX', 640, 122, 50, '#ff8a5c');
-    text(ctx, 'Eight karts, five laps, three festival circuits. Grab a box, drift the bends, cross first!',
+    text(ctx, G.raceMode === 'trial'
+      ? '⏱ Time Trial: solo against your ghost — five clean laps for a gold medal!'
+      : 'Eight karts, five laps, three festival circuits. Grab a box, drift the bends, cross first!',
       640, 164, 20, '#fff7e6', 'center', 600);
     // Saved profile: races, wins, cups and achievement stars.
     if (G.profile && G.profile.races > 0) {
@@ -1242,12 +1346,29 @@
       var preview = {
         x: cx, y: L.swatchY, angle: -Math.PI / 2, steerVisual: 0,
         body: colour.body, trim: colour.trim, helmet: colour.helmet,
+        golden: !!colour.locked,
         racerIndex: 0, boostTime: 0, drifting: false, driftDir: 0,
-        shield: false, shieldPop: 0
+        shield: false, shieldPop: 0, starTime: 0, slideTime: 0, drafting: false
       };
       LK.drawKart(ctx, preview, G.time, 0.92);
+      // The golden kart wears its lock until the achievements
+      // are earned — a goal on the title screen, not a secret.
+      if (colour.locked && !(LK.goldenUnlocked && LK.goldenUnlocked())) {
+        ctx.fillStyle = 'rgba(16,10,40,0.45)';
+        roundRect(ctx, cx - 40, L.swatchY - 40, 80, 80, 16); ctx.fill();
+        text(ctx, '🔒', cx, L.swatchY - 8, 26, '#ffffff', 'center', 900);
+        text(ctx, LK.GOLDEN_UNLOCK_ACHIEVEMENTS + ' ★ to unlock',
+          cx, L.swatchY + 22, 12.5, '#ffd23f', 'center', 900);
+      }
     });
-    text(ctx, LK.PLAYER_COLOURS[G.colourIndex].label, 640, L.swatchY + 58, 18, '#ffd23f', 'center', 900);
+    var pickedColour = LK.PLAYER_COLOURS[G.colourIndex];
+    var colourLabel = pickedColour.label;
+    if (pickedColour.locked && !(LK.goldenUnlocked && LK.goldenUnlocked())) {
+      colourLabel += ' — locked: earn ' + LK.GOLDEN_UNLOCK_ACHIEVEMENTS +
+        ' achievements (you have ' +
+        (G.profile ? G.profile.achievements.length : 0) + ')';
+    }
+    text(ctx, colourLabel, 640, L.swatchY + 58, 18, '#ffd23f', 'center', 900);
 
     LK.TRACK_DEFS.forEach(function (def, i) {
       drawTrackCard(ctx, G, def, G.tracks[i], L.cardX[i], L.cardY,
@@ -1259,7 +1380,10 @@
     // Grand Prix), which always shows its current setting.
     L.modeButtons.forEach(function (button) {
       var isDiff = button.id === 'difficulty';
-      var active = isDiff || ((button.id === 'cup') === !!G.cupMode);
+      var active = isDiff ||
+        (button.id === 'trial' ? G.raceMode === 'trial'
+          : button.id === 'cup' ? !!G.cupMode && G.raceMode !== 'trial'
+          : !G.cupMode && G.raceMode !== 'trial');
       ctx.fillStyle = active ? 'rgba(138,47,94,0.95)' : 'rgba(23,18,51,0.72)';
       roundRect(ctx, button.x, button.y, button.w, button.h, 20); ctx.fill();
       ctx.strokeStyle = active ? '#ffd23f' : 'rgba(255,190,92,0.5)';
@@ -1286,7 +1410,8 @@
     ctx.strokeStyle = '#ffd23f';
     ctx.lineWidth = 3.4;
     roundRect(ctx, -btn.w / 2, -btn.h / 2, btn.w, btn.h, 18); ctx.stroke();
-    outlinedText(ctx, G.cupMode ? 'START CUP  ▶' : 'START RACE  ▶', 0, 2, 32, '#ffffff');
+    outlinedText(ctx, G.raceMode === 'trial' ? 'START TRIAL  ▶'
+      : G.cupMode ? 'START CUP  ▶' : 'START RACE  ▶', 0, 2, 32, '#ffffff');
     ctx.restore();
 
     // Item legend so the tools read before the first box.
@@ -1297,7 +1422,7 @@
       LK.drawItemIcon(ctx, key, lx, 634, 34);
       text(ctx, LK.ITEMS[key].label, lx + 25, 634, 13.5, '#fff7e6', 'left', 800);
     });
-    text(ctx, 'Arrows / WASD drive · Space item · Shift drift · C cup · 1/2/3 difficulty · P pause · M mute · V shake · Enter start',
+    text(ctx, 'Arrows / WASD drive · Space item · Shift drift · C cup · T time trial · 1/2/3 difficulty · P pause · M mute · V shake · Enter start',
       640, 678, 15.5, 'rgba(255,247,230,0.85)', 'center', 600);
   };
 
@@ -1358,7 +1483,11 @@
       ctx.lineTo(needleX, meterY + 8);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillRect(needleX - 2, meterY, 4, 20);
-      outlinedText(ctx, (G.cup ? '★ CUP ROUND ' + (G.cup.round + 1) + ' / ' +
+      outlinedText(ctx, G.raceMode === 'trial'
+        ? '⏱ TIME TRIAL  ·  ' + G.track.name + '  ·  ' + LK.TOTAL_LAPS +
+          ' laps  ·  gold ' + LK.formatTime(LK.MEDALS[G.track.def.id].gold) +
+          '  ·  solo + ghost'
+        : (G.cup ? '★ CUP ROUND ' + (G.cup.round + 1) + ' / ' +
           LK.TRACK_DEFS.length + '  ·  ' : '') +
           G.track.name + '  ·  ' + LK.TOTAL_LAPS + ' laps  ·  8 karts  ·  ⚑ ' +
           LK.DIFFICULTIES[G.difficultyIndex == null ? 1 : G.difficultyIndex].label,
@@ -1397,9 +1526,12 @@
       640, 530, 15, 'rgba(255,247,230,0.8)', 'center', 600);
     // The systems a new racer meets mid-race, in one breath:
     // ghost pace, sector splits, rival personalities, toggles.
+    // A Time Trial is solo, so its line talks medals, not rivals.
     text(ctx, '👻 Your best lap replays as a ghost · S1–S3 splits vs your best sectors',
       640, 554, 13.5, 'rgba(191,227,255,0.9)', 'center', 700);
-    text(ctx, 'Rivals race their personalities — Drifter, Gambler, Guardian, Rookie…',
+    text(ctx, G.raceMode === 'trial'
+      ? '⏱ Solo against the clock — gold pace is on the panel, chase that ghost'
+      : 'Rivals race their personalities — Drifter, Gambler, Guardian, Rookie…',
       640, 574, 13.5, 'rgba(255,214,242,0.9)', 'center', 700);
     text(ctx, 'M sound ' + (LK.audio.muted ? 'off' : 'on') +
       ' · V screen shake ' + (G.shakeEnabled === false ? 'off' : 'on') +
@@ -1428,7 +1560,14 @@
     var player = G.karts.find(function (k) { return k.isPlayer; });
     var cupFinal = G.cup && G.cup.round >= LK.TRACK_DEFS.length - 1;
     var champion = cupFinal && LK.cupChampion ? LK.cupChampion() : null;
-    var headline = champion
+    var trial = G.raceMode === 'trial' ? G.trialResult : null;
+    var headline = trial
+      ? (trial.medal
+        ? '★ ' + LK.MEDAL_LABEL[trial.medal].toUpperCase() + ' MEDAL! ★'
+        : '⏱ TIME TRIAL — ' +
+          (player.finishTime - LK.MEDALS[G.track.def.id].bronze).toFixed(1) +
+          's from bronze')
+      : champion
       ? (champion.isPlayer ? '★ CUP CHAMPION! ★' : champion.name + ' wins the Festival Cup')
       : G.cup ? 'Cup round ' + (G.cup.round + 1) + ' — ' + LK.ordinal(player.position) + ' place!'
       : player.position === 1 ? 'YOU WIN THE GRAND PRIX!'
@@ -1475,7 +1614,7 @@
       var bounce = placeIndex === 0 ? Math.abs(Math.sin(G.time * 3.2)) * 13 : 0;
       var parked = {
         x: bx + 92, y: baseY - bh - 44 - bounce, angle: -Math.PI / 2, steerVisual: 0,
-        body: kart.body, trim: kart.trim, helmet: kart.helmet,
+        body: kart.body, trim: kart.trim, helmet: kart.helmet, golden: !!kart.golden,
         racerIndex: kart.racerIndex, boostTime: 0, drifting: false, driftDir: 0,
         shield: false, shieldPop: 0, starTime: placeIndex === 0 ? 2 : 0
       };
@@ -1526,6 +1665,43 @@
         bx + 92, baseY + 24, 18, 'rgba(255,247,230,0.9)', 'center', 600);
     });
 
+    if (trial) {
+      // Medal table: targets, your total, the gap to gold (or
+      // the margin under it) and your stored best on this
+      // circuit — the whole chase on one panel.
+      var medalTargets = LK.MEDALS[G.track.def.id];
+      panel(ctx, 772, 150, 430, 426, 'rgba(66,42,110,0.92)');
+      text(ctx, '⏱ TIME TRIAL MEDALS', 796, 190, 24, '#ffd6f2', 'left', 900);
+      LK.MEDAL_ORDER.forEach(function (medal, i) {
+        var my = 246 + i * 58;
+        var earned = trial.medal === medal;
+        if (earned) {
+          ctx.fillStyle = 'rgba(255,210,63,0.22)';
+          roundRect(ctx, 788, my - 24, 398, 48, 12); ctx.fill();
+        }
+        ctx.fillStyle = LK.MEDAL_COLOUR[medal];
+        ctx.beginPath(); ctx.arc(830, my, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(23,18,51,0.6)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        text(ctx, '★', 830, my + 1, 19, '#23233a', 'center', 900);
+        text(ctx, LK.MEDAL_LABEL[medal] + (earned ? ' — yours!' : ''),
+          862, my + 1, 23, earned ? '#ffd23f' : '#fff7e6', 'left', 900);
+        text(ctx, LK.formatTime(medalTargets[medal]), 1178, my + 1, 23,
+          LK.MEDAL_COLOUR[medal], 'right', 900);
+      });
+      var goldGap = trial.time - medalTargets.gold;
+      text(ctx, 'Your time  ' + LK.formatTime(trial.time) +
+        (trial.newBest ? '  ★ new best!' : ''),
+        987, 438, 24, '#ffffff', 'center', 900);
+      text(ctx, goldGap <= 0
+        ? Math.abs(goldGap).toFixed(1) + 's under gold — festival legend!'
+        : goldGap.toFixed(1) + 's from gold — chase that ghost!',
+        987, 478, 19, goldGap <= 0 ? '#9be15d' : '#ffd6f2', 'center', 800);
+      text(ctx, 'Best on ' + G.track.name + ': ' + LK.formatTime(trial.best) +
+        ' · best lap ' + LK.formatTime(player.bestLap),
+        987, 516, 17, 'rgba(255,247,230,0.88)', 'center', 700);
+    } else {
     // Full results table. In the cup it carries championship points
     // (this race's haul and the running total) and sorts by total
     // points in every round, so the championship leader reads first.
@@ -1560,6 +1736,7 @@
           1178, ry, 20, 'rgba(255,247,230,0.92)', 'right', 600);
       }
     });
+    }
 
     LK.FINISH_BUTTONS.forEach(function (button) {
       ctx.fillStyle = button.id === 'again' ? '#e5484d' : 'rgba(255,247,230,0.14)';
@@ -1568,6 +1745,7 @@
       ctx.lineWidth = 2.6;
       roundRect(ctx, button.x, button.y, button.w, button.h, 15); ctx.stroke();
       var label = button.label;
+      if (button.id === 'again' && trial) label = 'Run it again ▶';
       if (button.id === 'again' && G.cup) {
         label = G.cup.round < LK.TRACK_DEFS.length - 1
           ? 'Next: ' + LK.TRACK_DEFS[G.cup.round + 1].name.split(' ').slice(0, 2).join(' ') + ' ▶'

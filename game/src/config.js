@@ -103,8 +103,14 @@
     { label: 'Harbour Teal',   body: '#12b5a5', trim: '#e6fffb', helmet: '#ffd23f' },
     { label: 'Plum Violet',    body: '#9b5de5', trim: '#f3eaff', helmet: '#ffd6f2' },
     { label: 'Pine Green',     body: '#43b581', trim: '#eafff3', helmet: '#ffffff' },
-    { label: 'Sky Blue',       body: '#3d9be9', trim: '#eaf6ff', helmet: '#ffd23f' }
+    { label: 'Sky Blue',       body: '#3d9be9', trim: '#eaf6ff', helmet: '#ffd23f' },
+    // The golden kart is earned, not picked: it unlocks once
+    // the profile holds GOLDEN_UNLOCK_ACHIEVEMENTS achievements
+    // (title screen shows the lock and your count until then).
+    { label: 'Golden Lantern Kart', body: '#ffd23f', trim: '#92600a', helmet: '#fff3d6',
+      locked: true }
   ];
+  LK.GOLDEN_UNLOCK_ACHIEVEMENTS = 7;
 
   // Original items, named for the lantern festival. Draw chances
   // live in items.js (drawWeights), tilted by race position so
@@ -133,6 +139,65 @@
   // by finishing position. Consistency beats one lucky win.
   LK.CUP_POINTS = [15, 12, 9, 7, 5, 3, 2, 1];
 
+  // Time Trial medal targets: total time for the five laps,
+  // solo against your own ghost (no rivals, no item boxes —
+  // drift boosts and the racing line are the whole game).
+  // Tuned against measured clean runs (harbour ~57–63 s,
+  // pine ~59–62 s without the shortcut, bamboo ~56–62 s):
+  // gold sits near a clean fast run, so it takes five tidy
+  // laps at pace, not a first attempt; silver is gold + 4 s
+  // and bronze gold + 8 s, so each step is a real gap. The
+  // pine gold assumes the dirt shortcut, taken well.
+  LK.MEDALS = {
+    harbour: { gold: 60, silver: 64, bronze: 68 },
+    pine:    { gold: 58, silver: 62, bronze: 66 },
+    bamboo:  { gold: 58, silver: 62, bronze: 66 }
+  };
+  LK.MEDAL_ORDER = ['gold', 'silver', 'bronze'];
+  LK.MEDAL_LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
+  LK.MEDAL_COLOUR = { gold: '#ffd23f', silver: '#c0c8d8', bronze: '#d99a5c' };
+
+  // Which medal a Time Trial total earns on a circuit (or null
+  // for no medal yet). Pure, so the HUD pace pill, the finish
+  // screen and the title cards can never disagree.
+  LK.medalFor = function (trackId, seconds) {
+    var targets = LK.MEDALS[trackId];
+    if (!targets || seconds == null || !isFinite(seconds)) return null;
+    for (var i = 0; i < LK.MEDAL_ORDER.length; i++) {
+      if (seconds <= targets[LK.MEDAL_ORDER[i]]) return LK.MEDAL_ORDER[i];
+    }
+    return null;
+  };
+
+  // Rival speech: one short line in a bubble over the kart when
+  // they pass you (or get passed), take a hit, or cross the
+  // line — in character, throttled hard so the pack never
+  // chatters over the race. Index matches LK.RACERS.
+  LK.QUIPS = [
+    null, // the player keeps their own counsel
+    { pass: ['Catch the drift!', 'Sideways is faster!'],
+      hit: ['My drift!', 'Oof — still sliding!'],
+      finish: ['Drifted home!', 'Sideways to the line!'] },
+    { pass: ['Tricked you!', 'Hee! Too slow!'],
+      hit: ['Hey! Rude!', 'My trick backfired…'],
+      finish: ['Trickster takes it!', 'Hee hee, first!'] },
+    { pass: ['Smoothly does it.', 'Clean line, clean pass.'],
+      hit: ['Unruffled. Mostly.', 'A bump, noted.'],
+      finish: ['Smooth to the end.', 'Calm and first.'] },
+    { pass: ['This line is mine.', 'Guarded. Passed.'],
+      hit: ['The guard holds!', 'You shall not— ow.'],
+      finish: ['The gate is kept.', 'Guardian, victorious.'] },
+    { pass: ['All in!', 'The gamble pays!'],
+      hit: ['Bad odds…', 'The house wins this one.'],
+      finish: ['Jackpot!', 'Fortune favours Plum!'] },
+    { pass: ['CHARGE!', 'Coming through!'],
+      hit: ['Shake it off!', 'Still charging!'],
+      finish: ['Charged home!', 'Full speed finish!'] },
+    { pass: ['I passed someone!', 'Wheee!'],
+      hit: ['Owie…', 'I meant to do that!'],
+      finish: ['I did it?!', 'Rookie no more!'] }
+  ];
+
   // Achievements kept in localStorage with the profile (races, wins,
   // podiums, cups). Checked once per finish in main.js; the finish
   // screen announces anything newly unlocked.
@@ -150,7 +215,9 @@
     { id: 'drift-combo',  label: 'Combo Dancer',   blurb: 'Chain three drift boosts into one combo.' },
     { id: 'golden-touch', label: 'Golden Touch',   blurb: 'Spin a rival while glowing with the Golden Lantern.' },
     { id: 'firecracker',  label: 'Festival Bang',  blurb: 'Catch a rival inside your firecracker ring.' },
-    { id: 'ghost-chaser', label: 'Ghost Chaser',   blurb: 'Beat your stored ghost lap on any circuit.' }
+    { id: 'ghost-chaser', label: 'Ghost Chaser',   blurb: 'Beat your stored ghost lap on any circuit.' },
+    { id: 'medal',        label: 'First Medal',    blurb: 'Earn any Time Trial medal.' },
+    { id: 'gold-medal',   label: 'Golden Hour',    blurb: 'Earn a gold Time Trial medal.' }
   ];
 
   // Deterministic little RNG so screenshot scenes and decoration

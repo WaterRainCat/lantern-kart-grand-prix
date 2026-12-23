@@ -29,6 +29,11 @@
     frozen: false,
     onPlayerFinish: null,
     cupMode: false, // title toggle: single race vs Festival Cup
+    raceMode: 'race', // 'race' (field of eight) or 'trial' (solo Time Trial)
+    trialResult: null, // { time, medal, best, newBest } after a trial finish
+    trialBest: null,   // stored best trial total for this circuit
+    trialMedals: {},   // circuit id -> best medal earned (title cards)
+    speechGlobal: 0,   // one rival speech bubble at a time
     difficultyIndex: 1, // 0 Chill, 1 Festival, 2 Grand Prix (persisted)
     cup: null,      // { round, points, lastPoints, wins } by racerIndex
     profile: null,  // persisted races/wins/podiums/cups/achievements
@@ -62,6 +67,41 @@
       return null;
     }
   }
+
+  // ---- Time Trial medals (localStorage, per circuit) ----
+  // Best trial total under its own key, so medal chasing never
+  // touches the race best lap. The ghost and sector splits ARE
+  // shared with race mode on purpose: your fastest lap is your
+  // fastest lap, however you set it.
+  function storedTrialBest(trackId) {
+    try {
+      var value = window.localStorage.getItem('lantern-kart-trial-' + trackId);
+      var seconds = value ? parseFloat(value) : null;
+      // Only a finite positive total counts: a corrupt NaN /
+      // negative / zero entry must not stick forever (nothing
+      // could ever beat it) or show up on the title cards.
+      return seconds != null && isFinite(seconds) && seconds > 0
+        ? seconds : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function refreshTrialMedals() {
+    G.trialMedals = {};
+    LK.TRACK_DEFS.forEach(function (def) {
+      var best = storedTrialBest(def.id);
+      var medal = best != null ? LK.medalFor(def.id, best) : null;
+      if (medal) G.trialMedals[def.id] = medal;
+    });
+  }
+
+  // The golden kart unlocks at GOLDEN_UNLOCK_ACHIEVEMENTS
+  // achievements; render.js reads this for the title lock.
+  LK.goldenUnlocked = function () {
+    return !!(G.profile &&
+      G.profile.achievements.length >= LK.GOLDEN_UNLOCK_ACHIEVEMENTS);
+  };
 
   function storeBestLap(seconds) {
     try {
@@ -194,7 +234,22 @@
       var raw = window.localStorage.getItem('lantern-kart-profile');
       if (!raw) return fresh;
       var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return fresh;
+      }
       for (var key in fresh) if (parsed[key] == null) parsed[key] = fresh[key];
+      // Achievements must be a clean list of known ids: anything
+      // else (a string, unknown or duplicated ids) would inflate
+      // the count the golden-kart lock and title screen read.
+      var known = {};
+      LK.ACHIEVEMENTS.forEach(function (ach) { known[ach.id] = true; });
+      var seen = {};
+      parsed.achievements = (Array.isArray(parsed.achievements)
+        ? parsed.achievements : []).filter(function (id) {
+          if (!known[id] || seen[id]) return false;
+          seen[id] = true;
+          return true;
+        });
       return parsed;
     } catch (err) {
       return fresh;
@@ -297,10 +352,48 @@
     saveProfile();
   }
 
+  // Fold a Time Trial finish into the medal record: best total
+  // per circuit (its own key), medal achievements, and the
+  // result the finish screen reads. Race profile counters
+  // (races/wins/podiums) are deliberately untouched — a trial
+  // is against the clock, not the field.
+  function recordTrialFinish(me) {
+    var time = me.finishTime;
+    var medal = LK.medalFor(G.track.def.id, time);
+    var previousBest = storedTrialBest(G.track.def.id);
+    var newBest = previousBest == null || time < previousBest;
+    if (newBest) {
+      try {
+        window.localStorage.setItem('lantern-kart-trial-' + G.track.def.id,
+          String(time));
+      } catch (err) { /* private mode: the medal still shows */ }
+    }
+    G.trialBest = storedTrialBest(G.track.def.id);
+    G.trialResult = {
+      time: time, medal: medal,
+      best: G.trialBest != null ? G.trialBest : time,
+      newBest: newBest
+    };
+    refreshTrialMedals();
+    var earned = { 'medal': !!medal, 'gold-medal': medal === 'gold' };
+    G.newAchievements = [];
+    LK.ACHIEVEMENTS.forEach(function (ach) {
+      if (earned[ach.id] && G.profile.achievements.indexOf(ach.id) < 0) {
+        G.profile.achievements.push(ach.id);
+        G.newAchievements.push(ach);
+      }
+    });
+    if (G.newAchievements.length) saveProfile();
+  }
+
   // Fresh grid, fresh boxes, countdown armed. Used by the title
   // screen (as a backdrop), every race start and the shot scenes.
   LK.newRace = function (state) {
     state.track = state.tracks[state.trackIndex];
+    // A locked golden kart can never reach the grid, even if
+    // the saved profile changed under a stale selection.
+    var picked = LK.PLAYER_COLOURS[state.colourIndex];
+    if (picked && picked.locked && !LK.goldenUnlocked()) state.colourIndex = 0;
     state.karts = LK.createKarts(state);
     LK.resetItems(state);
     LK.updateRanking(state);
@@ -314,6 +407,10 @@
     state.wrongWayTimer = 0;
     state.finishDelay = 0;
     state.bestLapStored = storedBestLap();
+    state.trialResult = null;
+    state.trialBest = storedTrialBest(state.track.def.id);
+    state.speechGlobal = 0;
+    refreshTrialMedals();
     state.ghost = loadGhost();
     state.ghostRecording = [];
     state.ghostSampleTimer = 0;
@@ -354,8 +451,17 @@
       LK.audio.fanfare();
       var me = player();
       if (me.bestLap != null) storeBestLap(me.bestLap);
-      awardCupPoints();
-      recordFinish(me);
+      if (state.raceMode === 'trial') {
+        recordTrialFinish(me);
+        var medal = state.trialResult && state.trialResult.medal;
+        state.banner = medal
+          ? '★ ' + LK.MEDAL_LABEL[medal].toUpperCase() + ' MEDAL! ★'
+          : 'FINISH!';
+        state.bannerTime = 1.8;
+      } else {
+        awardCupPoints();
+        recordFinish(me);
+      }
       // A proper celebration at the line, not just a banner.
       for (var i = 0; i < 3; i++) {
         LK.spawnBurst(state, me.x + (i - 1) * 90, me.y - 60,
@@ -365,6 +471,7 @@
   };
 
   function startRace(keepCup) {
+    if (G.raceMode === 'trial') G.cupMode = false;
     if (G.cupMode && !keepCup) {
       // A fresh Festival Cup always runs harbour → pine → bamboo.
       G.cup = { round: 0, points: {}, lastPoints: null, wins: {} };
@@ -407,6 +514,15 @@
     for (var i = 0; i < LK.PLAYER_COLOURS.length; i++) {
       var cx = 640 - totalW / 2 + L.swatchGap / 2 + i * L.swatchGap;
       if (Math.abs(click.x - cx) <= 42 && Math.abs(click.y - L.swatchY) <= 42) {
+        // The golden kart stays locked until enough achievements
+        // are earned; clicking it only shows the requirement
+        // (the label under the swatches spells it out).
+        if (LK.PLAYER_COLOURS[i].locked && !LK.goldenUnlocked()) {
+          G.colourIndex = i;
+          LK.audio.startMusic();
+          LK.audio.click();
+          return;
+        }
         G.colourIndex = i;
         LK.audio.startMusic();
         LK.audio.click();
@@ -418,7 +534,7 @@
       if (click.x >= L.cardX[t] && click.x <= L.cardX[t] + L.cardW &&
           click.y >= L.cardY && click.y <= L.cardY + L.cardH) {
         G.trackIndex = t;
-        G.cupMode = false; // picking a circuit means a single race
+        G.cupMode = false; // picking a circuit means a single race (or trial)
         LK.audio.startMusic();
         LK.audio.click();
         LK.newRace(G);
@@ -429,8 +545,14 @@
       if (hit(L.modeButtons[m], click)) {
         if (L.modeButtons[m].id === 'difficulty') {
           setDifficulty(G.difficultyIndex + 1); // cycles Chill → Festival → Grand Prix
+        } else if (L.modeButtons[m].id === 'trial') {
+          G.raceMode = 'trial';
+          G.cupMode = false;
+          LK.newRace(G); // solo grid behind the title
         } else {
+          G.raceMode = 'race';
           G.cupMode = L.modeButtons[m].id === 'cup';
+          LK.newRace(G);
         }
         LK.audio.startMusic();
         LK.audio.click();
@@ -471,6 +593,24 @@
     }
   }
 
+  // Title-screen colour cycling: step one swatch in `dir`,
+  // wrapping around and skipping any still-locked colour (the
+  // golden kart before it is earned), so left from the first
+  // colour lands on the last unlocked one instead of sticking,
+  // and right from the last unlocked wraps to the first. Once
+  // unlocked, the golden kart is part of the cycle like the rest.
+  function stepColour(dir) {
+    var count = LK.PLAYER_COLOURS.length;
+    for (var step = 1; step <= count; step++) {
+      var index = ((G.colourIndex + dir * step) % count + count) % count;
+      var colour = LK.PLAYER_COLOURS[index];
+      if (colour.locked && !LK.goldenUnlocked()) continue;
+      G.colourIndex = index;
+      break;
+    }
+    LK.newRace(G);
+  }
+
   function handlePresses(presses) {
     presses.forEach(function (code) {
       if (code === 'KeyM') {
@@ -485,18 +625,21 @@
       }
       if (G.mode === 'title') {
         if (code === 'Enter' || code === 'Space') startRace(false);
-        if (code === 'KeyC') G.cupMode = !G.cupMode;
+        if (code === 'KeyC') {
+          G.raceMode = 'race';
+          G.cupMode = !G.cupMode;
+          LK.newRace(G);
+        }
+        if (code === 'KeyT') {
+          G.raceMode = G.raceMode === 'trial' ? 'race' : 'trial';
+          G.cupMode = false;
+          LK.newRace(G);
+        }
         if (code === 'Digit1') setDifficulty(0);
         if (code === 'Digit2') setDifficulty(1);
         if (code === 'Digit3') setDifficulty(2);
-        if (code === 'ArrowLeft' || code === 'KeyA') {
-          G.colourIndex = (G.colourIndex + LK.PLAYER_COLOURS.length - 1) % LK.PLAYER_COLOURS.length;
-          LK.newRace(G);
-        }
-        if (code === 'ArrowRight' || code === 'KeyD') {
-          G.colourIndex = (G.colourIndex + 1) % LK.PLAYER_COLOURS.length;
-          LK.newRace(G);
-        }
+        if (code === 'ArrowLeft' || code === 'KeyA') stepColour(-1);
+        if (code === 'ArrowRight' || code === 'KeyD') stepColour(1);
         if (code === 'ArrowUp' || code === 'ArrowDown' || code === 'KeyW' || code === 'KeyS' || code === 'Tab') {
           G.trackIndex = (G.trackIndex + 1) % LK.TRACK_DEFS.length;
           G.cupMode = false;
@@ -677,6 +820,12 @@
         G.posToastTime = 1.6;
         G.posCooldown = 1.4;
         if (gained > 0) LK.audio.positionUp();
+        // The rival in the place just swapped says their piece:
+        // passed by you, or the one who just passed you.
+        var swapped = G.standings[G.prevPosition - 1];
+        if (swapped && !swapped.isPlayer) {
+          LK.say(G, swapped, gained > 0 ? 'hit' : 'pass');
+        }
       }
       G.prevPosition = me.position;
     }

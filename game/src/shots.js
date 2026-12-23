@@ -135,6 +135,9 @@
     });
     rival(G, 3).item = 'slick';
     rival(G, 3).starTime = 2.4; // already glowing: do not touch
+    // Sora the Smooth, mid-quip in her speech bubble.
+    rival(G, 3).speech = 'Smoothly does it.';
+    rival(G, 3).speechTime = 2.2;
     // An ink slick already spilled in the player's path, clear of
     // the karts around it so it reads at a glance.
     var trapSpot = LK.pointAt(G.track, base + 92, 54);
@@ -193,6 +196,9 @@
     var leader = rival(G, 1);
     leader.speed = 350;
     placeKart(G, leader, sc.fromAlong + span * 0.78, 24, 2);
+    // Miso the Drifter, taunting from the paved line.
+    leader.speech = 'Catch the drift!';
+    leader.speechTime = 2.2;
     leader.item = 'shield';
     leader.shield = true;
     var chasers = [[2, -170, -40], [3, -300, 34], [4, -435, -26],
@@ -253,6 +259,9 @@
     G.time = 80.3;
     var me = player(G);
     me.speed = 120;
+    // The earned golden kart on the top step, sparkles and all.
+    me.body = '#ffd23f'; me.trim = '#92600a'; me.helmet = '#fff3d6';
+    me.golden = true;
     placeKart(G, me, 420, -20, LK.TOTAL_LAPS);
     me.finished = true;
     me.finishTime = winTime;
@@ -288,15 +297,57 @@
     G.bannerTime = 0;
   }
 
+  // Time Trial on the harbour at sunset: solo, mid-drift on
+  // lap four, ghost just ahead, medal targets and gold pace
+  // on the HUD, a green sector split still showing.
+  function shotTrial(G) {
+    G.trackIndex = 0;
+    G.raceMode = 'trial';
+    G.cupMode = false;
+    G.cup = null;
+    LK.newRace(G);
+    var len = G.track.length;
+    G.mode = 'race';
+    G.raceTime = 39.4; // just ahead of harbour gold pace (60 s)
+    G.time = 64.1;
+    var base = len * 0.31;
+    var me = player(G);
+    me.speed = 368;
+    placeKart(G, me, base, 10, 3);
+    me.drifting = true;
+    me.driftDir = 1;
+    me.driftCharge = LK.KART.driftChargeTime * 2 + 0.1;
+    me.driftTier = 2;
+    me.steerVisual = 0.8;
+    me.bestLap = 13.1;
+    me.lastLap = 13.3;
+    me.lapStart = G.raceTime - 6.4;
+    placeGhost(G, base, -46, 6.4, 13.1, 64);
+    G.sector = 1;
+    G.sectorBest = [4.38, 4.31, 4.41];
+    G.sectorDelta = -0.21;
+    G.sectorDeltaSector = 0;
+    G.sectorDeltaTime = 2.6;
+    G.trialBest = 62.4; // harbour silver (≤1:04), gold (≤1:00) in reach
+    LK.updateRanking(G);
+    G.banner = '⏱ Gold pace — keep it clean!';
+    G.bannerTime = 1.7;
+    G.camera = { x: me.x + Math.cos(me.angle) * 56, y: me.y + Math.sin(me.angle) * 56 - 64, zoom: 0.92 };
+  }
+
   LK.applyShot = function (G, name) {
     G.rng = LK.makeRng(20261222);
     G.trackIndex = 0;
+    G.raceMode = 'race';
+    G.cupMode = false;
+    G.cup = null;
     G.difficultyIndex = 1; // Festival, whatever the visitor saved
     LK.newRace(G);
     if (name === 'start') shotStart(G);
     else if (name === 'play') shotPlay(G);
     else if (name === 'items') shotItems(G);
     else if (name === 'end') shotEnd(G);
+    else if (name === 'trial') shotTrial(G);
     else return false;
     G.frozen = true;
     return true;
