@@ -7,7 +7,8 @@
 **Lantern Kart Grand Prix** — a tiny festival kart racer for the browser.
 Eight karts, five laps, three lantern-lit circuits, and a field of rivals
 with personalities of their own — a Drifter, a Gambler, a Guardian, a
-Rookie — who drift, grab items and fight for the racing line, while your
+Rookie — who drift, grab items, catch the lantern boost pads when
+their line takes them over one and fight for the racing line, while your
 own best lap replays beside you as a ghost to chase. Race a single
 circuit, chain all three into the **Festival Cup** championship, or
 run a solo **Time Trial** against the clock for bronze, silver and
@@ -39,6 +40,7 @@ to make Miso earn her keep; the choice is remembered), then race.
 | P / Esc | Pause (countdown included) |
 | M | Mute |
 | V | Screen shake on / off (remembered) |
+| H | Coach tips on / off (remembered; on for your first race) |
 | Mouse / touch | Menus, pause & sound buttons, on-screen driving buttons |
 
 ## The race
@@ -50,6 +52,15 @@ to make Miso earn her keep; the choice is remembered), then race.
   gamble, and some rivals take it too; *Snowfall Bamboo Ridge* is a
   snowy chicane through bamboo groves and frozen ponds, where the
   left-right-left ridge bends reward early braking and brave drifts.
+- **Lantern boost pads.** Four glowing teal strips with gold
+  chevrons are painted on each circuit's straights, alternating
+  sides of the racing line and marked as gold diamonds on the
+  minimap. Line one up for a short boost — hitting every pad is
+  a line choice, not a freebie, and on Moonlit Pine one pad sits
+  on the paved hairpin exit, so the dirt shortcut gamble means
+  giving it up. Each kart recharges independently, so the leader
+  lighting a pad never denies it to the pack. Time Trial runs
+  without pads (or item boxes), so medal times stay pure driving.
 - **Festival Cup.** Chain all three circuits with championship points
   (15-12-9-7-5-3-2-1 per race): consistency beats one lucky win. The
   HUD tracks your round and points, each finish shows the standings,
@@ -144,14 +155,22 @@ to make Miso earn her keep; the choice is remembered), then race.
   meters, Golden Lantern countdown), a final lap where festival
   nightfall drains the light and every kart's headlights come on,
   chequered finish gantry, a podium where the winner bounces under
-  a golden trophy, results table, confetti and fireworks, and a
-  per-track best lap kept in `localStorage`. Hits and bangs land
-  with a short screen shake (V toggles it, remembered).
+  a golden trophy, results table with your **race report** under
+  it — the lap-by-lap strip with your best lap starred, top
+  speed, overtakes, items fired, pads hit and drift boosts (a
+  trial swaps in drift combo and clean-run numbers) — confetti
+  and fireworks, and a per-track best lap kept in `localStorage`.
+  Hits and bangs land with a short screen shake (V toggles it,
+  remembered). Your first race also gets a **coach**: contextual
+  one-liners at the teachable moments (rocket start, first item,
+  first pad, drift release, the slipstream tow, wrong way),
+  queued one at a time and retired after your first finish —
+  H toggles them any time, and the title screen shows the state.
 - **Profile & achievements.** Races, wins, podiums and cups persist in
-  `localStorage` alongside sixteen achievements (Clean Whiskers,
+  `localStorage` alongside seventeen achievements (Clean Whiskers,
   Shortcut Gambler, Drift Star, Ink Master, Cup Champion, Perfect
   Start, Slipstream Ace, Combo Dancer, Golden Touch, Festival Bang,
-  Ghost Chaser, First Medal, Golden Hour…), announced on the finish
+  Ghost Chaser, First Medal, Golden Hour, Pad Hopper…), announced on the finish
   screen and counted on the title screen. Earn seven and the
   **Golden Lantern Kart** unlocks on the colour row — a sparkling
   gold body that sheds little gold stars as it goes; until then it
@@ -172,7 +191,7 @@ python3 -m http.server 8931
 
 Screenshot scenes (deterministic renders of real race states):
 `?shot=start`, `?shot=play`, `?shot=items`, `?shot=end`,
-`?shot=trial`.
+`?shot=trial`, `?shot=trial-end`.
 
 ## Hand-in
 
@@ -186,11 +205,11 @@ This copies `game/` and `screenshots/` to `out/` and writes
 ## Source layout
 
 - `game/src/config.js` — tuning, racers, items, cup points, achievements
-- `game/src/track.js` — circuits, spline sampling, shortcut, scenery pre-render
+- `game/src/track.js` — circuits, spline sampling, shortcut, boost-pad placement, scenery pre-render
 - `game/src/karts.js` — player handling, rival AI personalities, drift combos, Golden Lantern contact, laps, ranking
-- `game/src/items.js` — item boxes, draw table, traps, planes, shields, ink slicks, Golden Lantern, firecrackers
+- `game/src/items.js` — item boxes, draw table, traps, planes, shields, ink slicks, Golden Lantern, firecrackers, boost pads
 - `game/src/render.js` — world, weather, nightfall headlights, ghost, karts, HUD, title, countdown, podium
 - `game/src/audio.js` — generative music, engine and effects
 - `game/src/input.js` — keyboard, mouse and touch
 - `game/src/shots.js` — deterministic screenshot scenes
-- `game/src/main.js` — the race state machine, ghost recording, sector splits
+- `game/src/main.js` — the race state machine, ghost recording, sector splits, coach tips

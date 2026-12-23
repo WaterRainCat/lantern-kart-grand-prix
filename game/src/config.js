@@ -53,7 +53,15 @@
     // inner gold ring only counts the fuse down) — brake, steer
     // out of the pink, or let a shield lantern eat it. The
     // thrower is never caught.
-    crackerFuse: 1.05, crackerRadius: 118, crackerThrow: 430
+    crackerFuse: 1.05, crackerRadius: 118, crackerThrow: 430,
+    // Lantern boost pads: glowing chevron strips painted on
+    // the asphalt (four per circuit, on the straights — see
+    // track.js). Line one up for a short boost; each kart has
+    // its own recharge per pad, so the leader cannot deny the
+    // pack. Time Trial runs without them, like item boxes, so
+    // the medal targets stay pure driving.
+    padBoostTime: 0.65, padBoostPower: 0.92,
+    padHalfLength: 48, padHalfWidth: 26, padRecharge: 5
   };
 
   // Difficulty, picked on the title screen and kept in
@@ -217,7 +225,8 @@
     { id: 'firecracker',  label: 'Festival Bang',  blurb: 'Catch a rival inside your firecracker ring.' },
     { id: 'ghost-chaser', label: 'Ghost Chaser',   blurb: 'Beat your stored ghost lap on any circuit.' },
     { id: 'medal',        label: 'First Medal',    blurb: 'Earn any Time Trial medal.' },
-    { id: 'gold-medal',   label: 'Golden Hour',    blurb: 'Earn a gold Time Trial medal.' }
+    { id: 'gold-medal',   label: 'Golden Hour',    blurb: 'Earn a gold Time Trial medal.' },
+    { id: 'pad-hopper',   label: 'Pad Hopper',     blurb: 'Hit six lantern boost pads in one race.' }
   ];
 
   // Deterministic little RNG so screenshot scenes and decoration

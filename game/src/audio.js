@@ -243,6 +243,15 @@
     tone(faster ? 1046.5 : 587.33, now(), 0.14, 'triangle', 0.12);
     tone(faster ? 1568 : 440, now() + 0.08, 0.2, 'triangle', 0.12);
   };
+  // Lantern boost pad: a bright two-step chime over a whoosh,
+  // distinct from the chili's sawtooth so your ears know which
+  // boost just lit.
+  LK.audio.pad = function () {
+    if (!ready()) return;
+    tone(1046.5, now(), 0.16, 'triangle', 0.16);
+    tone(1568, now() + 0.07, 0.24, 'triangle', 0.16);
+    noiseBurst(0.35, 0.09, 2400);
+  };
   // Over-revved launch: tyres squealing in place.
   LK.audio.overRev = function () {
     if (!ready()) return;

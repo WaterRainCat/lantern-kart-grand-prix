@@ -36,6 +36,15 @@
     ctx.fillText(str, x, y);
   }
 
+  // One line that must fit its pill/panel: shrink the font
+  // until it does (long coach tips, big race-report numbers).
+  function fitText(ctx, str, x, y, size, colour, align, weight, maxWidth) {
+    ctx.font = (weight || 700) + ' ' + size + 'px ' + FONT;
+    var width = ctx.measureText(str).width;
+    var fitted = width > maxWidth ? size * maxWidth / width : size;
+    text(ctx, str, x, y, fitted, colour, align, weight);
+  }
+
   function outlinedText(ctx, str, x, y, size, colour, align) {
     ctx.font = '900 ' + size + 'px ' + FONT;
     ctx.textAlign = align || 'center';
@@ -258,6 +267,48 @@
   };
 
   // ---------- items in the world ----------
+  // Lantern boost pad: a glowing teal strip painted on the
+  // asphalt with gold chevrons streaming the way the road
+  // runs — the same oriented rectangle items.js triggers on,
+  // so what you line up is exactly what boosts you. A fresh
+  // trigger flashes it white-gold.
+  function drawBoostPad(ctx, pad, time) {
+    var flash = LK.clamp(pad.flash || 0, 0, 0.55) / 0.55;
+    var pulse = 0.75 + 0.25 * Math.sin(time * 5 + (pad.phase || 0));
+    ctx.save();
+    ctx.translate(pad.x, pad.y);
+    ctx.rotate(pad.angle);
+    var hl = LK.KART.padHalfLength, hw = LK.KART.padHalfWidth;
+    var glow = ctx.createRadialGradient(0, 0, 6, 0, 0, hl + 26);
+    glow.addColorStop(0, 'rgba(64,224,208,' + (0.34 * pulse + flash * 0.4) + ')');
+    glow.addColorStop(1, 'rgba(64,224,208,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(0, 0, hl + 26, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = flash > 0.05 ? 'rgba(255,240,170,0.92)'
+      : 'rgba(16,92,96,' + (0.72 + pulse * 0.16) + ')';
+    roundRect(ctx, -hl, -hw, hl * 2, hw * 2, 12); ctx.fill();
+    ctx.strokeStyle = flash > 0.05 ? '#ffffff' : 'rgba(127,240,224,0.95)';
+    ctx.lineWidth = 3;
+    roundRect(ctx, -hl, -hw, hl * 2, hw * 2, 12); ctx.stroke();
+    // Three chevrons marching forward, wrapping inside the strip.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (var i = 0; i < 3; i++) {
+      var cx = -hl + 18 + ((i * 30 + time * 64) % 72);
+      var fade = 1 - Math.abs(cx) / (hl + 14);
+      ctx.strokeStyle = flash > 0.05
+        ? 'rgba(146,90,0,' + (0.35 + fade * 0.65) + ')'
+        : 'rgba(255,210,63,' + (0.35 + fade * 0.65) + ')';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(cx - 11, -hw + 13);
+      ctx.lineTo(cx + 9, 0);
+      ctx.lineTo(cx - 11, hw - 13);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawItemBox(ctx, box, time) {
     if (!box.active) return;
     var bob = Math.sin(time * 3 + box.phase) * 5;
@@ -665,6 +716,7 @@
     ctx.translate(-cam.x, -cam.y);
     ctx.drawImage(G.track.canvas, G.track.bounds.minX, G.track.bounds.minY);
 
+    (G.pads || []).forEach(function (pad) { drawBoostPad(ctx, pad, G.time); });
     G.boxes.forEach(function (box) { drawItemBox(ctx, box, G.time); });
     G.traps.forEach(function (trap) {
       if (trap.kind === 'slick') drawInkSlick(ctx, trap, G.time);
@@ -927,6 +979,19 @@
     var start = G.track.samples[0];
     ctx.fillStyle = '#ffd23f';
     ctx.fillRect(mapX(start.x) - 2, mapY(start.y) - 7, 4, 14);
+    // Boost pads as gold diamonds: plan the line that strings
+    // pads, boxes and the shortcut together.
+    (G.pads || []).forEach(function (pad) {
+      ctx.fillStyle = '#ffd23f';
+      ctx.strokeStyle = 'rgba(23,18,51,0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(mapX(pad.x), mapY(pad.y) - 4.6);
+      ctx.lineTo(mapX(pad.x) + 4.6, mapY(pad.y));
+      ctx.lineTo(mapX(pad.x), mapY(pad.y) + 4.6);
+      ctx.lineTo(mapX(pad.x) - 4.6, mapY(pad.y));
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    });
     // Live item boxes (cyan) and dropped hazards (magenta), so a
     // glance at the map plans the next box or dodge.
     (G.boxes || []).forEach(function (box) {
@@ -1191,6 +1256,21 @@
       outlinedText(ctx, 'WRONG WAY!', 640, 176, 36, '#ff6b6b');
     }
 
+    // Coach tip pill: one contextual line for a first race,
+    // above the combo/slipstream pills and clear of the
+    // standings. Fades over its last half second.
+    if (G.coachTime > 0 && G.coachText) {
+      ctx.save();
+      ctx.globalAlpha = LK.clamp(G.coachTime / 0.5, 0, 1);
+      panel(ctx, 300, 512, 680, 42, 'rgba(38,64,44,0.92)');
+      ctx.strokeStyle = 'rgba(155,225,93,0.75)';
+      ctx.lineWidth = 2.2;
+      roundRect(ctx, 300, 512, 680, 42, 14); ctx.stroke();
+      fitText(ctx, G.coachText, 640, 534, 16.5, '#eafff3', 'center', 800, 632);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+
     // Controls reminder on its own pill, so a kart passing under
     // the bottom edge never swallows the text; pause/mute buttons.
     ctx.fillStyle = 'rgba(23,18,51,0.72)';
@@ -1422,7 +1502,8 @@
       LK.drawItemIcon(ctx, key, lx, 634, 34);
       text(ctx, LK.ITEMS[key].label, lx + 25, 634, 13.5, '#fff7e6', 'left', 800);
     });
-    text(ctx, 'Arrows / WASD drive · Space item · Shift drift · C cup · T time trial · 1/2/3 difficulty · P pause · M mute · V shake · Enter start',
+    text(ctx, 'Arrows / WASD drive · Space item · Shift drift · C cup · T trial · 1/2/3 difficulty · P pause · M mute · V shake · H coach ' +
+      (G.coachEnabled ? 'on' : 'off') + ' · Enter start',
       640, 678, 15.5, 'rgba(255,247,230,0.85)', 'center', 600);
   };
 
@@ -1534,8 +1615,9 @@
       : 'Rivals race their personalities — Drifter, Gambler, Guardian, Rookie…',
       640, 574, 13.5, 'rgba(255,214,242,0.9)', 'center', 700);
     text(ctx, 'M sound ' + (LK.audio.muted ? 'off' : 'on') +
-      ' · V screen shake ' + (G.shakeEnabled === false ? 'off' : 'on') +
-      ' · Final lap: nightfall + headlights',
+      ' · V shake ' + (G.shakeEnabled === false ? 'off' : 'on') +
+      ' · H coach ' + (G.coachEnabled ? 'on' : 'off') +
+      ' · Gold chevrons = boost pads',
       640, 594, 13.5, 'rgba(255,247,230,0.8)', 'center', 700);
   };
 
@@ -1553,6 +1635,52 @@
     { id: 'again', label: 'Race again', x: 300, y: 618, w: 260, h: 58 },
     { id: 'title', label: 'Title screen', x: 720, y: 618, w: 260, h: 58 }
   ];
+
+  // Your race report, under the results/medal table: the
+  // lap-by-lap strip (best lap starred) and the numbers that
+  // tell the story of the race — top speed, overtakes, items
+  // fired, pads hit. Trial swaps in drift numbers, since a
+  // solo run has no one to overtake and no pads to hit.
+  function drawRaceReport(ctx, G, player, x, y, w) {
+    var stats = G.raceStats || {};
+    ctx.strokeStyle = 'rgba(255,190,92,0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
+    text(ctx, 'YOUR RACE REPORT', x, y + 17, 14, '#ffd23f', 'left', 900);
+    var kmh = Math.round((stats.topSpeed || 0) * 0.32);
+    text(ctx, kmh > 0 ? 'top ' + kmh + ' km/h' : '', x + w, y + 17, 14,
+      'rgba(255,247,230,0.85)', 'right', 800);
+    var laps = player.lapTimes || [];
+    var best = null;
+    laps.forEach(function (t) { if (best == null || t < best) best = t; });
+    var gap = 6;
+    var boxW = (w - gap * (LK.TOTAL_LAPS - 1)) / LK.TOTAL_LAPS;
+    for (var i = 0; i < LK.TOTAL_LAPS; i++) {
+      var bx = x + i * (boxW + gap);
+      var isBest = laps[i] != null && laps[i] === best;
+      ctx.fillStyle = isBest ? 'rgba(255,210,63,0.28)' : 'rgba(255,247,230,0.10)';
+      roundRect(ctx, bx, y + 25, boxW, 36, 9); ctx.fill();
+      if (isBest) {
+        ctx.strokeStyle = '#ffd23f';
+        ctx.lineWidth = 2;
+        roundRect(ctx, bx, y + 25, boxW, 36, 9); ctx.stroke();
+      }
+      text(ctx, 'L' + (i + 1) + (isBest ? ' ★' : ''), bx + boxW / 2, y + 37,
+        11.5, isBest ? '#ffd23f' : 'rgba(255,247,230,0.7)', 'center', 900);
+      text(ctx, laps[i] != null ? LK.formatTime(laps[i]) : '--:--.-',
+        bx + boxW / 2, y + 53, 14.5,
+        isBest ? '#ffffff' : 'rgba(255,247,230,0.92)', 'center', 800);
+    }
+    var line = G.raceMode === 'trial'
+      ? (stats.driftBoosts || 0) + ' drift boosts · best combo ×' +
+        Math.max(1, stats.maxCombo || 1) + ' · ' +
+        (stats.spins ? stats.spins + ' spin' + (stats.spins > 1 ? 's' : '') : 'clean run')
+      : '▲ ' + (stats.overtakes || 0) + ' overtakes · ' +
+        (stats.itemsUsed || 0) + ' items · ' + (stats.pads || 0) + ' pads · ' +
+        (stats.driftBoosts || 0) + ' drift boosts';
+    fitText(ctx, line, x + w / 2, y + 78, 15, 'rgba(255,214,242,0.95)',
+      'center', 800, w - 4);
+  }
 
   LK.drawFinish = function (ctx, G) {
     ctx.fillStyle = 'rgba(16,10,40,0.58)';
@@ -1673,7 +1801,7 @@
       panel(ctx, 772, 150, 430, 426, 'rgba(66,42,110,0.92)');
       text(ctx, '⏱ TIME TRIAL MEDALS', 796, 190, 24, '#ffd6f2', 'left', 900);
       LK.MEDAL_ORDER.forEach(function (medal, i) {
-        var my = 246 + i * 58;
+        var my = 238 + i * 50;
         var earned = trial.medal === medal;
         if (earned) {
           ctx.fillStyle = 'rgba(255,210,63,0.22)';
@@ -1693,14 +1821,15 @@
       var goldGap = trial.time - medalTargets.gold;
       text(ctx, 'Your time  ' + LK.formatTime(trial.time) +
         (trial.newBest ? '  ★ new best!' : ''),
-        987, 438, 24, '#ffffff', 'center', 900);
+        987, 398, 24, '#ffffff', 'center', 900);
       text(ctx, goldGap <= 0
         ? Math.abs(goldGap).toFixed(1) + 's under gold — festival legend!'
         : goldGap.toFixed(1) + 's from gold — chase that ghost!',
-        987, 478, 19, goldGap <= 0 ? '#9be15d' : '#ffd6f2', 'center', 800);
-      text(ctx, 'Best on ' + G.track.name + ': ' + LK.formatTime(trial.best) +
+        987, 430, 19, goldGap <= 0 ? '#9be15d' : '#ffd6f2', 'center', 800);
+      text(ctx, 'Your best here: ' + LK.formatTime(trial.best) +
         ' · best lap ' + LK.formatTime(player.bestLap),
-        987, 516, 17, 'rgba(255,247,230,0.88)', 'center', 700);
+        987, 458, 17, 'rgba(255,247,230,0.88)', 'center', 700);
+      drawRaceReport(ctx, G, player, 788, 488, 398);
     } else {
     // Full results table. In the cup it carries championship points
     // (this race's haul and the running total) and sorts by total
@@ -1713,10 +1842,10 @@
     var tableRows = G.standings.slice();
     if (G.cup && LK.cupRowCompare) tableRows.sort(LK.cupRowCompare(G.cup));
     tableRows.forEach(function (kart, i) {
-      var ry = 226 + i * 43;
+      var ry = 216 + i * 35;
       if (kart.isPlayer) {
         ctx.fillStyle = 'rgba(255,210,63,0.2)';
-        roundRect(ctx, 788, ry - 19, 398, 38, 10); ctx.fill();
+        roundRect(ctx, 788, ry - 17, 398, 34, 10); ctx.fill();
       }
       text(ctx, String(i + 1), 812, ry, 24, i === 0 ? '#ffd23f' : '#fff7e6', 'center', 900);
       ctx.fillStyle = kart.body;
@@ -1736,6 +1865,7 @@
           1178, ry, 20, 'rgba(255,247,230,0.92)', 'right', 600);
       }
     });
+    drawRaceReport(ctx, G, player, 788, 488, 398);
     }
 
     LK.FINISH_BUTTONS.forEach(function (button) {

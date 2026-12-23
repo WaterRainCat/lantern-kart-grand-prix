@@ -16,6 +16,15 @@
     G.boxes = G.raceMode === 'trial' ? [] : G.track.itemSpots.map(function (spot, i) {
       return { x: spot.x, y: spot.y, active: true, timer: 0, phase: i * 0.7 };
     });
+    // Lantern boost pads, live state per race: a flash timer
+    // for the chevrons and a per-kart recharge map, so one
+    // kart lighting a pad never denies it to the pack behind.
+    // Trial runs clean without them (medal targets are tuned
+    // for pure driving), exactly like the item boxes above.
+    G.pads = G.raceMode === 'trial' ? [] : (G.track.boostPads || []).map(function (pad, i) {
+      return { x: pad.x, y: pad.y, angle: pad.angle, phase: i * 1.3,
+        flash: 0, recharge: {} };
+    });
     G.traps = [];
     G.planes = [];
     G.crackers = [];
@@ -52,7 +61,12 @@
     }
     kart.item = key;
     kart.itemFlash = 0.9;
-    if (kart.isPlayer) LK.audio.itemGet();
+    if (kart.isPlayer) {
+      LK.audio.itemGet();
+      if (LK.coachTip) LK.coachTip(G, 'item',
+        '🏮 Coach: Space fires your ' + LK.ITEMS[key].label +
+        ' — save it for a rival, a bend, or a straight!');
+    }
     LK.spawnBurst(G, kart.x, kart.y, LK.ITEMS[key].colour, 14, 130);
     return key;
   };
@@ -128,6 +142,9 @@
     if (!kart.item || kart.spinTime > 0 || kart.finished) return false;
     var key = kart.item;
     kart.item = null;
+    if (kart.isPlayer && G.raceStats) {
+      G.raceStats.itemsUsed = (G.raceStats.itemsUsed || 0) + 1;
+    }
     if (key === 'chili') {
       // Never downgrade a stronger boost already burning (drift
       // tier 2/3): the chili extends the time and keeps the higher
@@ -212,6 +229,50 @@
   };
 
   LK.updateItems = function (G, dt) {
+    // Lantern boost pads: drive over the chevrons facing the
+    // way the road runs for a short boost. The trigger is the
+    // same oriented rectangle the renderer paints, heading
+    // must roughly match the road (no wrong-way boosts), and
+    // each kart recharges independently — the leader lighting
+    // a pad never denies it to the pack. Same no-downgrade
+    // rule as the chili: a stronger boost still burning keeps
+    // its power, the pad only stretches the time.
+    (G.pads || []).forEach(function (pad) {
+      pad.flash = Math.max(0, (pad.flash || 0) - dt);
+      var cos = Math.cos(pad.angle), sin = Math.sin(pad.angle);
+      G.karts.forEach(function (kart) {
+        // The recharge clock always runs — spinning or having
+        // finished must not stretch it past padRecharge.
+        var wait = pad.recharge[kart.racerIndex] || 0;
+        if (wait > 0) {
+          wait = Math.max(0, wait - dt);
+          pad.recharge[kart.racerIndex] = wait;
+          if (wait > 0) return;
+        }
+        if (kart.finished || kart.spinTime > 0) return;
+        if (kart.speed < 80 || kart.surface !== 'asphalt') return;
+        if (Math.abs(LK.angleDelta(kart.angle, pad.angle)) > 1.0) return;
+        var dx = kart.x - pad.x, dy = kart.y - pad.y;
+        var along = dx * cos + dy * sin;
+        var lateral = -dx * sin + dy * cos;
+        if (Math.abs(along) > LK.KART.padHalfLength ||
+            Math.abs(lateral) > LK.KART.padHalfWidth) return;
+        pad.recharge[kart.racerIndex] = LK.KART.padRecharge;
+        pad.flash = 0.55;
+        kart.boostPower = Math.max(kart.boostTime > 0 ? kart.boostPower : 0,
+          LK.KART.padBoostPower);
+        kart.boostTime = Math.max(kart.boostTime, LK.KART.padBoostTime);
+        LK.spawnBurst(G, pad.x, pad.y, '#ffd23f', 16, 170);
+        LK.spawnBurst(G, kart.x, kart.y, '#7fd8ff', 10, 130);
+        if (kart.isPlayer) {
+          if (G.raceStats) G.raceStats.pads = (G.raceStats.pads || 0) + 1;
+          if (LK.audio.pad) LK.audio.pad();
+          if (LK.coachTip) LK.coachTip(G, 'pad',
+            '🏮 Coach: lantern pad! Line up the gold chevrons for a boost.');
+        }
+      });
+    });
+
     // Boxes: pickup for any kart without an item, then respawn.
     G.boxes.forEach(function (box) {
       if (!box.active) {

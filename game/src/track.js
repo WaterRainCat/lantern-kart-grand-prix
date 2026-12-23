@@ -29,6 +29,9 @@
       },
       ponds: [[1050, 760, 300, 190], [2050, 1400, 360, 150]],
       weather: 'petals', theme: 'harbour',
+      // Boost pads on the straights: home straight, the fast
+      // eastern run, the harbour bend exit, and the run home.
+      pads: [0.04, 0.40, 0.60, 0.94],
       seed: 1234
     },
     {
@@ -53,6 +56,11 @@
       },
       ponds: [[1010, 800, 330, 210]],
       weather: 'fireflies', theme: 'pine',
+      // The 0.34 pad sits on the paved hairpin exit: dirt
+      // shortcut takers miss it, which is part of the gamble.
+      // The 0.47 pad is on the top straight, clear of the 0.52
+      // item-box row (the two used to overlap).
+      pads: [0.13, 0.34, 0.47, 0.80],
       seed: 987
     },
     {
@@ -78,6 +86,7 @@
       },
       ponds: [[1180, 920, 300, 180], [620, 820, 190, 130]],
       weather: 'snow', theme: 'snow',
+      pads: [0.04, 0.32, 0.72, 0.94],
       seed: 4242
     }
   ];
@@ -274,6 +283,16 @@
       var mid = track.shortcut.samples[Math.floor(track.shortcut.samples.length / 2)];
       track.itemSpots.push({ x: mid.x, y: mid.y });
     }
+    // Lantern boost pads (config.js): four chevron strips per
+    // circuit at hand-picked straight fractions, alternating
+    // sides of the racing line so hitting every one is a line
+    // choice, not a freebie. Angle is the road heading there,
+    // so the trigger rectangle and the painted chevrons agree.
+    track.boostPads = (def.pads || []).map(function (frac, i) {
+      var lateral = [-0.42, 0.40, -0.40, 0.42][i % 4] * track.halfWidth;
+      var p = LK.pointAt(track, track.length * frac, lateral);
+      return { x: p.x, y: p.y, angle: p.angle, frac: frac, lateral: lateral };
+    });
     // Starting grid: four rows of two, staggered, behind the line.
     track.gridSlots = [];
     for (var row = 0; row < 4; row++) {

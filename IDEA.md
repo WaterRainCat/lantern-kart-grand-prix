@@ -33,8 +33,10 @@ shield orbit) read before they hit.
    item boxes, lap/position/standings/minimap HUD, a best-lap ghost
    replayed from a stored trace with S1–S3 sector splits against your
    best sectors, chequered finish, podium + results, best lap,
-   profile and 14 achievements in localStorage, pause, mute and a
-   screen-shake toggle.
+   profile and 17 achievements in localStorage, pause, mute, a
+   screen-shake toggle, first-race coach tips (H), and a finish
+   race report — lap-by-lap strip, top speed, overtakes, items,
+   pads and drift numbers under the results table.
 2. **Fun and depth** — the Festival Cup chains all three circuits with
    championship points, so a safe 2nd can beat a win-then-crash; the
    Moonlit Pine dirt shortcut (shorter but slower and narrow, some AI
@@ -54,7 +56,12 @@ shield orbit) read before they hit.
    the green at GO, red means wheelspin, rivals roll by skill) and
    slipstream drafting (hold a rival's tow to charge, burst past,
    cooldown stops chains — AI drafts too) reward the two skills a
-   kart racer is judged on: the launch and the overtake.
+   kart racer is judged on: the launch and the overtake. Lantern
+   boost pads — four chevron strips per circuit on the straights,
+   alternating sides, per-kart recharge so the leader cannot deny
+   the pack — make the racing line itself a resource: string pads,
+   boxes and the shortcut together, or give up the pine hairpin
+   pad for the dirt. Trial excludes pads so medals stay pure.
 3. **Feel** — velocity split into forward/sideways with grip; drifting
    lowers grip so the kart slides with intent, charges white → blue →
    orange → rainbow MAX tiers and releases into a readable flame
@@ -90,5 +97,5 @@ shield orbit) read before they hit.
   by lap time and interpolated between samples; sector bests are
   three numbers beside it. Both are best-effort — private mode just
   races without them, and a slower lap never replaces the ghost.
-- `?shot=start|play|items|end` freezes deterministic race states for
+- `?shot=start|play|items|end|trial|trial-end` freezes deterministic race states for
   the entry screenshots — real renders of the game's own code.

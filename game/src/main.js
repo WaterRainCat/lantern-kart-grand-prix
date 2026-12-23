@@ -50,7 +50,11 @@
     sector: 0, sectorStart: 0, sectorBest: [null, null, null],
     sectorValid: false,
     sectorDelta: null, sectorDeltaSector: -1, sectorDeltaTime: 0,
-    shake: 0, shakeEnabled: true
+    shake: 0, shakeEnabled: true,
+    // Coach tips for a first race (H toggles, persisted):
+    // one pill at a time, each trigger once per race.
+    coachEnabled: true, coachText: '', coachTime: 0,
+    coachQueue: [], coachSeen: {}
   };
   G.track = G.tracks[0];
   LK.G = G;
@@ -227,6 +231,64 @@
   }
   LK.setShakeEnabled = setShakeEnabled;
 
+  // ---- coach tips (first-race tutorial, H to toggle) ----
+  // A new player (no stored value) gets contextual one-liners
+  // — rocket start, first item, first pad, drift release, the
+  // slipstream tow — each once per race, queued so they never
+  // stack. Finishing a first race retires them ('done'); H
+  // toggles explicitly ('on' stays on, 'off' stays off), so a
+  // returning player is never nagged and a curious one can
+  // always bring the coach back. Old saves have no key at
+  // all, which is exactly the new-player case.
+  function coachStored() {
+    try {
+      var stored = window.localStorage.getItem('lantern-kart-coach');
+      // Only the three values we write mean anything; garbage
+      // (an old build, a hand-edited save) is a new player, so
+      // the coach shows and still retires after the first finish.
+      return (stored === 'on' || stored === 'off' || stored === 'done')
+        ? stored : null;
+    } catch (err) { return null; }
+  }
+  G.coachEnabled = coachStored() !== 'off' && coachStored() !== 'done';
+  function setCoachEnabled(on, explicit) {
+    G.coachEnabled = !!on;
+    if (!on) { G.coachText = ''; G.coachTime = 0; G.coachQueue = []; }
+    try {
+      window.localStorage.setItem('lantern-kart-coach',
+        explicit ? (on ? 'on' : 'off') : (on ? 'on' : 'done'));
+    } catch (err) { /* private mode: this visit only */ }
+  }
+  // Queue a tip; modules call this at the teachable moment.
+  // Returns whether it was accepted (enabled + not seen).
+  LK.coachTip = function (state, id, text) {
+    if (!state.coachEnabled || state.coachSeen[id]) return false;
+    if (state.coachTime > 0) {
+      // A full queue must not swallow the tip: leave it unseen
+      // so the same moment can teach again later this race.
+      if (state.coachQueue.length >= 2) return false;
+      state.coachQueue.push(text);
+    } else {
+      state.coachText = text;
+      state.coachTime = 3.4;
+    }
+    state.coachSeen[id] = true;
+    return true;
+  };
+  function updateCoach(dt) {
+    if (G.coachTime <= 0) return;
+    G.coachTime -= dt;
+    if (G.coachTime <= 0 && G.coachQueue.length) {
+      G.coachText = G.coachQueue.shift();
+      G.coachTime = 3.4;
+    }
+  }
+  // First finish retires the coach for a player who never
+  // touched H; an explicit 'on' survives finishing.
+  function retireCoachAfterFirstFinish() {
+    if (coachStored() == null) setCoachEnabled(false, false);
+  }
+
   // ---- profile & achievements (localStorage, best-effort) ----
   function loadProfile() {
     var fresh = { races: 0, wins: 0, podiums: 0, cups: 0, achievements: [] };
@@ -238,6 +300,14 @@
         return fresh;
       }
       for (var key in fresh) if (parsed[key] == null) parsed[key] = fresh[key];
+      // Counters must be non-negative integers: a string, a
+      // negative or a non-finite value from an old/corrupt save
+      // would poison every later increment and the title line.
+      ['races', 'wins', 'podiums', 'cups'].forEach(function (counter) {
+        var value = parsed[counter];
+        parsed[counter] = (typeof value === 'number' && isFinite(value) &&
+          value > 0) ? Math.floor(value) : 0;
+      });
       // Achievements must be a clean list of known ids: anything
       // else (a string, unknown or duplicated ids) would inflate
       // the count the golden-kart lock and title screen read.
@@ -340,7 +410,8 @@
       'drift-combo': (stats.maxCombo || 0) >= 3,
       'golden-touch': (stats.starHits || 0) >= 1,
       'firecracker': (stats.crackerHits || 0) >= 1,
-      'ghost-chaser': !!stats.ghostBeaten
+      'ghost-chaser': !!stats.ghostBeaten,
+      'pad-hopper': (stats.pads || 0) >= 6
     };
     G.newAchievements = [];
     LK.ACHIEVEMENTS.forEach(function (ach) {
@@ -350,6 +421,7 @@
       }
     });
     saveProfile();
+    retireCoachAfterFirstFinish();
   }
 
   // Fold a Time Trial finish into the medal record: best total
@@ -384,6 +456,7 @@
       }
     });
     if (G.newAchievements.length) saveProfile();
+    retireCoachAfterFirstFinish();
   }
 
   // Fresh grid, fresh boxes, countdown armed. Used by the title
@@ -430,7 +503,12 @@
     state.shake = 0;
     state.raceStats = { spins: 0, driftBoosts: 0, shortcut: false, hitsCaused: 0,
       inkHits: 0, perfectStart: false, slipstreams: 0, maxCombo: 0, starHits: 0,
-      crackerHits: 0, ghostBeaten: false };
+      crackerHits: 0, ghostBeaten: false, pads: 0, itemsUsed: 0,
+      overtakes: 0, topSpeed: 0 };
+    state.coachText = '';
+    state.coachTime = 0;
+    state.coachQueue = [];
+    state.coachSeen = {};
     state.newAchievements = [];
     state.posToast = '';
     state.posToastTime = 0;
@@ -480,6 +558,9 @@
     if (!G.cupMode) G.cup = null;
     G.rng = LK.makeRng((Date.now() % 2147483647) >>> 0);
     LK.newRace(G);
+    LK.coachTip(G, 'start', G.raceMode === 'trial'
+      ? '🏮 Coach: solo vs your ghost — drift the bends, chase gold pace!'
+      : '🏮 Coach: feather ↑ into the green at GO for a rocket start!');
     G.mode = 'countdown';
     LK.audio.startMusic();
     LK.audio.click();
@@ -617,6 +698,12 @@
         LK.audio.setMuted(!LK.audio.muted);
         return;
       }
+      if (code === 'KeyH') {
+        setCoachEnabled(!G.coachEnabled, true);
+        G.banner = G.coachEnabled ? 'Coach tips on' : 'Coach tips off';
+        G.bannerTime = 1.2;
+        return;
+      }
       if (code === 'KeyV') {
         setShakeEnabled(!G.shakeEnabled);
         G.banner = G.shakeEnabled ? 'Screen shake on' : 'Screen shake off';
@@ -663,6 +750,7 @@
   }
 
   function updateCountdown(dt) {
+    updateCoach(dt);
     G.countdown -= dt;
     var beep = Math.ceil(G.countdown - 0.6);
     if (beep !== G.lastBeep && beep >= 1 && beep <= 3) {
@@ -739,6 +827,7 @@
   }
 
   function updateRace(dt) {
+    updateCoach(dt);
     G.raceTime += dt;
     var controls = LK.input.controls();
     var me = player();
@@ -807,11 +896,20 @@
       }
     }
 
+    if (G.raceStats && me.speed > (G.raceStats.topSpeed || 0)) {
+      G.raceStats.topSpeed = me.speed;
+    }
+
     // Position-change toast: a gain chirps and pops by the standings,
     // a loss shows quietly. Cooldown keeps a tight pack from spamming.
     G.posCooldown = Math.max(0, G.posCooldown - dt);
     G.posToastTime = Math.max(0, G.posToastTime - dt);
     if (me.position !== G.prevPosition && G.raceTime > 2.5 && !me.finished) {
+      // The race report counts every place gained, toast or not.
+      if (G.prevPosition - me.position > 0 && G.raceStats) {
+        G.raceStats.overtakes = (G.raceStats.overtakes || 0) +
+          (G.prevPosition - me.position);
+      }
       if (G.posCooldown <= 0) {
         var gained = G.prevPosition - me.position;
         G.posToast = (gained > 0 ? '▲ +' + gained + '  ' : '▼ ' + gained + '  ') +
@@ -839,6 +937,10 @@
       G.wrongWayTimer = 0;
     }
     G.wrongWay = G.wrongWayTimer > 0.45;
+    if (G.wrongWay) {
+      LK.coachTip(G, 'wrongway',
+        '🏮 Coach: wrong way — turn around, or press R to reset to the track.');
+    }
 
     // Camera leads the kart and eases out a touch at boost speed.
     var leadX = me.x + me.vx * 0.34;

@@ -34,6 +34,7 @@
         prevAlong: ((startAlong % G.track.length) + G.track.length) % G.track.length,
         progress: startAlong,
         lap: 1, lapStart: 0, lastLap: null, bestLap: null,
+        lapTimes: [], // every completed lap, for the race report
         position: slotIndex + 1,
         item: null, itemFlash: 0, shield: false, shieldPop: 0,
         boostTime: 0, boostPower: 0,
@@ -336,9 +337,14 @@
           kart.driftTier = 0;
         } else {
           kart.driftCharge += dt;
+          var tierBefore = kart.driftTier;
           kart.driftTier = kart.driftCharge >= K.driftChargeTime * 3 ? 3
             : kart.driftCharge >= K.driftChargeTime * 2 ? 2
             : (kart.driftCharge >= K.driftChargeTime ? 1 : 0);
+          if (kart.isPlayer && tierBefore < 1 && kart.driftTier >= 1 && LK.coachTip) {
+            LK.coachTip(G, 'drift',
+              '🏮 Coach: release Shift to fire the drift boost — hold longer for MAX!');
+          }
           var driftSteer = kart.driftDir * (0.72 + 0.38 * controls.steer * kart.driftDir);
           kart.angle += driftSteer * K.steerRate * K.driftSteerBonus * speedFactor * dt;
           // Tier 3 smoke cycles rainbow hues so MAX reads instantly.
@@ -461,6 +467,10 @@
     var lapNow = Math.floor(kart.progress / len) + 1;
     if (lapNow > kart.lap && !kart.finished) {
       kart.lastLap = G.raceTime - kart.lapStart;
+      // The race report's lap strip reads these; capped at the
+      // race length so a post-finish cruise never appends.
+      if (!kart.lapTimes) kart.lapTimes = [];
+      if (kart.lapTimes.length < LK.TOTAL_LAPS) kart.lapTimes.push(kart.lastLap);
       if (kart.bestLap == null || kart.lastLap < kart.bestLap) kart.bestLap = kart.lastLap;
       kart.lapStart = G.raceTime;
       kart.lap = lapNow;
@@ -622,6 +632,10 @@
           break;
         }
       }
+    }
+    if (towing && !kart.drafting && kart.isPlayer && LK.coachTip) {
+      LK.coachTip(G, 'slipstream',
+        '🏮 Coach: you are in the tow — hold the line, then burst past!');
     }
     kart.drafting = towing;
     if (!towing) {
