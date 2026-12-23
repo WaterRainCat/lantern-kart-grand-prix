@@ -17,7 +17,9 @@ canvas: no images, no libraries, no network requests.
 
 Pick your kart colour and a circuit on the title screen — or flip on
 **Festival Cup** mode (or press C) to race all three circuits back to
-back for championship points — then race.
+back for championship points — set the difficulty (**Chill** for a
+Sunday cruise, **Festival** for the original balance, **Grand Prix**
+to make Miso earn her keep; the choice is remembered), then race.
 
 | Input | Action |
 | --- | --- |
@@ -27,6 +29,7 @@ back for championship points — then race.
 | ↑ / W during countdown | Feather the rev needle into the green for a rocket start |
 | R | Reset kart to the track |
 | C | Toggle Festival Cup mode (title screen) |
+| 1 / 2 / 3 | Difficulty: Chill / Festival / Grand Prix (title screen) |
 | P / Esc | Pause (countdown included) |
 | M | Mute |
 | Mouse / touch | Menus, pause & sound buttons, on-screen driving buttons |
@@ -56,9 +59,18 @@ back for championship points — then race.
   - **Ink Slick** — spill festival ink on the road; it dries after
     5 seconds and is spent once it has caught two karts. Karts
     through it lose all grip and fishtail wide (a shield eats it).
+  - **Golden Lantern** — the comeback jackpot, almost never drawn by
+    the leader: glow invincible at boost pace for 3.2 s, shrug off
+    planes, bubbles and ink, and spin any rival you touch (their
+    shield pops instead, with a grace window to escape — and a
+    rival already spinning gets that same window, so nobody is
+    re-spun the frame their first spin ends).
 - **Feel.** Drift with intent: hold Shift through a bend, watch the
   smoke turn white → blue → orange → rainbow MAX, release for a
-  tiered boost. Grass slows you, dirt is in between, and a hit spins
+  tiered boost — then release another inside 4.5 s to grow a **drift
+  combo**: every link stretches the boost, the HUD counter and the
+  chirp climb together, and one spin or lazy straight breaks the
+  chain. Grass slows you, dirt is in between, and a hit spins
   you exactly once. Gaining a place pops a toast by the standings
   with a little chirp.
 - **Rocket start & slipstream.** On the grid, feather the throttle
@@ -67,18 +79,20 @@ back for championship points — then race.
   their own launches by skill. In the race, tuck in directly behind
   a rival to charge a slipstream, then burst past: everyone can
   draft, and a cooldown after each burst stops draft chains.
-- **Full race flow.** Title/select screen, countdown lights and a
-  rocket-start rev meter on the grid, live HUD (lap counter with
-  last-lap delta, position, standings with live time gaps, minimap
-  with item boxes and hazards, item slot, speed, drift and
-  slipstream meters), final-lap call, chequered finish gantry,
-  podium with results table, confetti and fireworks, and a per-track
-  best lap kept in `localStorage`.
+- **Full race flow.** Title/select screen (colour, circuit, cup
+  mode, difficulty), countdown lights and a rocket-start rev meter
+  on the grid, live HUD (lap counter with last-lap delta, position,
+  standings with live time gaps, minimap with item boxes and
+  hazards, item slot, speed, drift, combo and slipstream meters,
+  Golden Lantern countdown), final-lap call, chequered finish
+  gantry, a podium where the winner bounces under a golden trophy,
+  results table, confetti and fireworks, and a per-track best lap
+  kept in `localStorage`.
 - **Profile & achievements.** Races, wins, podiums and cups persist in
-  `localStorage` alongside ten achievements (Clean Whiskers,
+  `localStorage` alongside twelve achievements (Clean Whiskers,
   Shortcut Gambler, Drift Star, Ink Master, Cup Champion, Perfect
-  Start, Slipstream Ace…), announced on the finish screen and
-  counted on the title screen.
+  Start, Slipstream Ace, Combo Dancer, Golden Touch…), announced on
+  the finish screen and counted on the title screen.
 - **Sound.** A generative pentatonic festival tune, a speed-tracking
   engine, and synthesised item/drift/countdown effects — all WebAudio,
   all original.
@@ -109,8 +123,8 @@ This copies `game/` and `screenshots/` to `out/` and writes
 
 - `game/src/config.js` — tuning, racers, items, cup points, achievements
 - `game/src/track.js` — circuits, spline sampling, shortcut, scenery pre-render
-- `game/src/karts.js` — player handling, rival AI, drift, ink slides, laps, ranking
-- `game/src/items.js` — item boxes, draw table, traps, planes, shields, ink slicks
+- `game/src/karts.js` — player handling, rival AI, drift combos, Golden Lantern contact, laps, ranking
+- `game/src/items.js` — item boxes, draw table, traps, planes, shields, ink slicks, Golden Lantern
 - `game/src/render.js` — world, weather, karts, HUD, title, countdown, podium
 - `game/src/audio.js` — generative music, engine and effects
 - `game/src/input.js` — keyboard, mouse and touch

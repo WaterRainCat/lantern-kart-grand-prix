@@ -4,8 +4,9 @@
 // screenshots in screenshots/ are honest renders of the game.
 // Together they tour the game: cup round one on the harbour grid
 // with the rocket-start needle in the sweet zone, a snowy final-lap
-// MAX-tier drift in a rival's slipstream past an ink slick, the
-// pine shortcut gamble, and the Festival Cup final podium.
+// MAX-tier drift combo in a rival's slipstream past an ink slick
+// (Golden Lantern in the slot, the kart ahead already glowing),
+// the pine shortcut gamble, and the Festival Cup final podium.
 (function () {
   'use strict';
   var LK = window.LK;
@@ -53,9 +54,10 @@
 
   // Mid-race on the snowy bamboo ridge: final lap, mid-drift at
   // the rainbow MAX tier (DRIFT MAX! meter full) in 3rd, holding
-  // the kart ahead's slipstream, a chili in the slot, an ink slick
-  // glistening in the racing line ahead, snowfall over the bamboo
-  // and a position-gain toast still up.
+  // the kart ahead's slipstream with a ×3 drift combo to defend,
+  // a Golden Lantern in the slot while the kart ahead already
+  // glows with one, an ink slick glistening in the racing line,
+  // snowfall over the bamboo and a position-gain toast still up.
   function shotPlay(G) {
     G.trackIndex = 2;
     G.cupMode = true;
@@ -69,7 +71,9 @@
     var me = player(G);
     me.speed = 374;
     placeKart(G, me, base, 14, LK.TOTAL_LAPS - 1);
-    me.item = 'chili';
+    me.item = 'star';
+    me.combo = 3;
+    me.comboTimer = LK.KART.comboWindow * 0.76;
     me.drifting = true;
     me.driftDir = -1;
     me.driftCharge = LK.KART.driftChargeTime * 3 + 0.12;
@@ -103,6 +107,7 @@
       kart.bestLap = 12.1 + entry[0] * 0.22;
     });
     rival(G, 3).item = 'slick';
+    rival(G, 3).starTime = 2.4; // already glowing: do not touch
     // An ink slick already spilled in the player's path, clear of
     // the karts around it so it reads at a glance.
     var trapSpot = LK.pointAt(G.track, base + 92, 54);
@@ -218,7 +223,7 @@
     });
     LK.updateRanking(G);
     G.bestLapStored = 11.8;
-    G.newAchievements = [{ label: 'Cup Champion' }, { label: 'Drift Star' },
+    G.newAchievements = [{ label: 'Cup Champion' }, { label: 'Combo Dancer' },
       { label: 'Perfect Start' }];
     var focus = LK.pointAt(G.track, 1180, 0);
     for (var c = 0; c < 130; c++) {
@@ -239,6 +244,7 @@
   LK.applyShot = function (G, name) {
     G.rng = LK.makeRng(20261222);
     G.trackIndex = 0;
+    G.difficultyIndex = 1; // Festival, whatever the visitor saved
     LK.newRace(G);
     if (name === 'start') shotStart(G);
     else if (name === 'play') shotPlay(G);

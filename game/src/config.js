@@ -38,8 +38,26 @@
     slipBoostTime: 0.7, slipBoostPower: 0.82,
     spinTime: 1.15,        // a hit spins you exactly once, for this long
     itemBoxRadius: 30,
-    itemBoxRespawn: 6
+    itemBoxRespawn: 6,
+    // Golden Lantern: a few seconds of glowing invincibility at
+    // boost pace; touching a rival spins them (their shield pops
+    // instead). Rare, and tilted toward trailing racers.
+    starTime: 3.2, starPower: 1.08,
+    // Drift combo: release another drift boost within the window
+    // and the chain grows — each link adds a little boost time
+    // (capped), a rising chirp and a HUD counter to defend.
+    comboWindow: 4.5, comboBonusPerLink: 0.14, comboBonusCap: 0.56
   };
+
+  // Difficulty, picked on the title screen and kept in
+  // localStorage. It scales rival pace and how hard the
+  // rubber-band pulls, never the player's kart: Chill is a
+  // Sunday cruise, Grand Prix makes Miso earn her keep.
+  LK.DIFFICULTIES = [
+    { id: 'chill',    label: 'Chill',      skillMul: 0.955, rubberLo: 0.95, rubberHi: 1.12 },
+    { id: 'festival', label: 'Festival',   skillMul: 1.0,   rubberLo: 0.92, rubberHi: 1.17 },
+    { id: 'grand',    label: 'Grand Prix', skillMul: 1.045, rubberLo: 0.90, rubberHi: 1.22 }
+  ];
 
   // The eight festival racers. Index 0 is always the player; the player
   // may recolour their kart on the title screen, rivals keep theirs so
@@ -64,22 +82,26 @@
     { label: 'Sky Blue',       body: '#3d9be9', trim: '#eaf6ff', helmet: '#ffd23f' }
   ];
 
-  // Original items, named for the lantern festival. `weight` is the
-  // base draw chance; items.js tilts the table by race position so
-  // trailing racers draw comeback tools and leaders draw defence.
+  // Original items, named for the lantern festival. Draw chances
+  // live in items.js (drawWeights), tilted by race position so
+  // trailing racers draw comeback tools and leaders draw defence;
+  // there is deliberately no per-item weight here to drift out of
+  // sync with that table.
   LK.ITEMS = {
-    chili:  { label: 'Boost Chili',    short: 'CHILI',  colour: '#ff5a3c', weight: 30,
+    chili:  { label: 'Boost Chili',    short: 'CHILI',  colour: '#ff5a3c',
               blurb: 'A mouthful of festival chili: 1.6 s of flame boost.' },
-    bubble: { label: 'Bubble Trap',    short: 'BUBBLE', colour: '#7fd8ff', weight: 26,
+    bubble: { label: 'Bubble Trap',    short: 'BUBBLE', colour: '#7fd8ff',
               blurb: 'Drop a soap bubble; the next kart through spins once.' },
-    plane:  { label: 'Paper Plane',    short: 'PLANE',  colour: '#fff7e6', weight: 22,
+    plane:  { label: 'Paper Plane',    short: 'PLANE',  colour: '#fff7e6',
               blurb: 'A homing paper plane that hunts the kart ahead of you.' },
-    shield: { label: 'Shield Lantern', short: 'SHIELD', colour: '#ffc857', weight: 22,
+    shield: { label: 'Shield Lantern', short: 'SHIELD', colour: '#ffc857',
               blurb: 'A paper lantern orbits you and eats one hit.' },
-    slick:  { label: 'Ink Slick',      short: 'INK',    colour: '#3a2b5c', weight: 20,
-              blurb: 'Spill festival ink: karts through it slide with no grip.' }
+    slick:  { label: 'Ink Slick',      short: 'INK',    colour: '#3a2b5c',
+              blurb: 'Spill festival ink: karts through it slide with no grip.' },
+    star:   { label: 'Golden Lantern', short: 'GOLD',   colour: '#ffd23f',
+              blurb: 'Glow invincible at boost pace; touch a rival to spin them.' }
   };
-  LK.ITEM_KEYS = ['chili', 'bubble', 'plane', 'shield', 'slick'];
+  LK.ITEM_KEYS = ['chili', 'bubble', 'plane', 'shield', 'slick', 'star'];
 
   // Festival Cup: all three circuits back to back, points per race
   // by finishing position. Consistency beats one lucky win.
@@ -98,7 +120,9 @@
     { id: 'ink-master',   label: 'Ink Master',    blurb: 'Catch a rival with your ink slick.' },
     { id: 'cup-champion', label: 'Cup Champion',  blurb: 'Win the three-circuit Festival Cup.' },
     { id: 'perfect-start', label: 'Perfect Start', blurb: 'Launch in the rev sweet zone at GO.' },
-    { id: 'slipstream-ace', label: 'Slipstream Ace', blurb: 'Burst out of two slipstreams in one race.' }
+    { id: 'slipstream-ace', label: 'Slipstream Ace', blurb: 'Burst out of two slipstreams in one race.' },
+    { id: 'drift-combo',  label: 'Combo Dancer',   blurb: 'Chain three drift boosts into one combo.' },
+    { id: 'golden-touch', label: 'Golden Touch',   blurb: 'Spin a rival while glowing with the Golden Lantern.' }
   ];
 
   // Deterministic little RNG so screenshot scenes and decoration

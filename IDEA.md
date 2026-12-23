@@ -6,7 +6,8 @@ A lantern-festival kart race at dusk: paper lanterns line the circuit,
 the start gantry is a festival banner, the shield is a lantern that
 orbits your kart, and the boost is a mouthful of festival chili. The
 theme gives every mechanic an original name and look — Boost Chili,
-Bubble Trap, Paper Plane, Shield Lantern, Ink Slick — with no borrowed
+Bubble Trap, Paper Plane, Shield Lantern, Ink Slick, Golden Lantern —
+with no borrowed
 characters, items or music. Drivers wear helmets with little cat ears,
 because the festival is run by cats.
 
@@ -23,7 +24,8 @@ shield orbit) read before they hit.
 ## Depth, in the order the judge weighs it
 
 1. **Completeness** — title/select (6 kart colours, 3 circuits, single
-   race or Festival Cup), countdown lights on a painted grid, 5 laps
+   race or Festival Cup, Chill/Festival/Grand Prix difficulty kept in
+   localStorage), countdown lights on a painted grid, 5 laps
    against 7 AI rivals, item boxes, lap/position/standings/minimap
    HUD, chequered finish, podium + results, best lap, profile and
    achievements in localStorage, pause and mute.
@@ -32,9 +34,11 @@ shield orbit) read before they hit.
    Moonlit Pine dirt shortcut (shorter but slower and narrow, some AI
    take it); the Snowfall Bamboo chicane; ink slicks that steal grip
    instead of spinning (dry in 5 seconds, spent after two victims);
-   position-tilted item draws so 8th place draws planes and chili
-   while the leader draws shields and
-   ink; gentle rubber-banding; racing lines worth learning on the
+   position-tilted item draws so 8th place draws planes, chili and
+   the rare Golden Lantern (3.2 s invincible at boost pace, spins on
+   touch, shield pops with a grace window) while the leader draws
+   shields and ink; drift combos that reward chaining boosts bend
+   to bend; difficulty-scaled rubber-banding; racing lines worth learning on the
    harbour S-curves. The rocket start (feather the rev needle into
    the green at GO, red means wheelspin, rivals roll by skill) and
    slipstream drafting (hold a rival's tow to charge, burst past,

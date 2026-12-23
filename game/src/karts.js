@@ -35,6 +35,7 @@
         spinTime: 0, spinAngle: 0,
         slideTime: 0, slickCooldown: 0,
         drifting: false, driftDir: 0, driftCharge: 0, driftTier: 0,
+        combo: 0, comboTimer: 0, starTime: 0, starGrace: 0,
         slipCharge: 0, slipCooldown: 0, drafting: false,
         surface: 'asphalt', prevSurface: 'asphalt',
         finished: false, finishTime: null, resetCount: 0,
@@ -61,6 +62,8 @@
     kart.drifting = false;
     kart.driftCharge = 0;
     kart.driftTier = 0;
+    kart.combo = 0;
+    kart.comboTimer = 0;
     kart.boostTime = 0;
     if (kart.isPlayer && G.raceStats) G.raceStats.spins++;
     LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 16, 150);
@@ -146,13 +149,18 @@
 
     // Rubber-banding keeps the pack honest but beatable: rivals far
     // behind the player gain a little, runaway leaders ease off.
+    // The title-screen difficulty widens or narrows that pull and
+    // scales rival pace; Festival is the original balance.
+    var diff = LK.DIFFICULTIES[G.difficultyIndex == null ? 1 : G.difficultyIndex] ||
+      LK.DIFFICULTIES[1];
+    ai.diff = diff;
     var player = G.karts.find(function (k) { return k.isPlayer; });
     var gap = player.progress - kart.progress;
-    var rubber = LK.clamp(1 + gap / 3900, 0.92, 1.17);
+    var rubber = LK.clamp(1 + gap / 3900, diff.rubberLo, diff.rubberHi);
     ai.rubber = rubber;
     var bend = curvatureAhead(G.track, along + 60, 240);
     var curveFactor = LK.clamp(1.2 - bend * 0.34, 0.58, 1.03);
-    var targetSpeed = LK.KART.maxSpeed * 1.03 * ai.skill * rubber * curveFactor;
+    var targetSpeed = LK.KART.maxSpeed * 1.03 * ai.skill * diff.skillMul * rubber * curveFactor;
     if (onShortcut) targetSpeed = Math.min(targetSpeed, LK.KART.dirtMaxSpeed * 1.02);
     // Bad heading (shortcut gate, a spin, a bump onto the grass):
     // lift off until the nose points at the target. Turning radius
@@ -180,6 +188,9 @@
       else if (kart.item === 'plane') use = ahead && ahead.progress - kart.progress < 850;
       else if (kart.item === 'bubble' || kart.item === 'slick') use = (behind && kart.progress - behind.progress < 260) || ai.itemDelay < -3;
       else if (kart.item === 'chili') use = bend < 0.35 || ai.itemDelay < -2;
+      // Golden Lantern: light it when there is someone to hunt
+      // down, or on a straight where the glow is pure pace.
+      else if (kart.item === 'star') use = (ahead && ahead.progress - kart.progress < 700) || bend < 0.3;
       if (use && ai.itemDelay <= 0) {
         LK.useItem(G, kart);
         ai.itemDelay = 1 + G.rng() * 2;
@@ -241,10 +252,32 @@
             kart.boostPower = Math.max(kart.boostTime > 0 ? kart.boostPower : 0,
               tiers[kart.driftTier][1]);
             kart.boostTime = Math.max(kart.boostTime, tiers[kart.driftTier][0]);
-            if (kart.isPlayer && G.raceStats) G.raceStats.driftBoosts++;
+            // Drift combo: another boost released inside the
+            // window extends the chain and stretches this boost
+            // a little. The window restarts on every link, so a
+            // twisty circuit can keep a combo alive all lap —
+            // one spin or one lazy straight and it is gone.
+            kart.combo = kart.comboTimer > 0 ? (kart.combo || 0) + 1 : 1;
+            kart.comboTimer = K.comboWindow;
+            if (kart.combo > 1) {
+              kart.boostTime += Math.min(K.comboBonusCap,
+                K.comboBonusPerLink * (kart.combo - 1));
+              LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 10 + kart.combo * 4, 190);
+            }
+            if (kart.isPlayer && G.raceStats) {
+              G.raceStats.driftBoosts++;
+              G.raceStats.maxCombo = Math.max(G.raceStats.maxCombo || 0, kart.combo);
+              if (kart.combo >= 2) {
+                G.banner = 'Drift combo ×' + kart.combo + '!';
+                G.bannerTime = Math.max(G.bannerTime || 0, 1.1);
+              }
+            }
             LK.spawnBurst(G, kart.x, kart.y,
               kart.driftTier > 2 ? '#ff9ecf' : kart.driftTier > 1 ? '#ff8a3d' : '#7fd8ff', 16, 150);
-            if (kart.isPlayer) LK.audio.boost();
+            if (kart.isPlayer) {
+              if (kart.combo >= 2 && LK.audio.combo) LK.audio.combo(kart.combo);
+              else LK.audio.boost();
+            }
           }
           kart.drifting = false;
           kart.driftCharge = 0;
@@ -280,8 +313,20 @@
       if (!kart.isPlayer) {
         // Rubber-banding must reach the cap, not just the throttle
         // target, or a trailing rival can never actually catch up.
-        cap *= (kart.ai.skill + 0.06) *
+        // Difficulty scales the cap the same way it scales pace.
+        var skillMul = kart.ai.diff ? kart.ai.diff.skillMul : 1;
+        cap *= (kart.ai.skill * skillMul + 0.06) *
           LK.clamp(kart.ai.rubber || 1, 0.95, 1.10);
+      }
+      if (kart.starTime > 0) {
+        // The Golden Lantern holds boost pace for its whole glow,
+        // whatever else is burning — and sheds gold sparks.
+        cap = Math.max(cap, K.boostSpeed * K.starPower);
+        if (forward < cap) forward = Math.min(cap, forward + 560 * dt);
+        if (G.rng() < 0.9) {
+          LK.spawnSmoke(G, kart.x + (G.rng() - 0.5) * 52, kart.y + (G.rng() - 0.5) * 52,
+            G.rng() < 0.5 ? 'rgba(255,210,63,0.95)' : 'rgba(255,240,170,0.95)');
+        }
       }
       if (kart.boostTime > 0) {
         kart.boostTime = Math.max(0, kart.boostTime - dt);
@@ -315,6 +360,12 @@
     kart.itemFlash = Math.max(0, kart.itemFlash - dt);
     kart.shieldPop = Math.max(0, kart.shieldPop - dt);
     kart.slideTime = Math.max(0, kart.slideTime - dt);
+    kart.starTime = Math.max(0, (kart.starTime || 0) - dt);
+    kart.starGrace = Math.max(0, (kart.starGrace || 0) - dt);
+    if (kart.comboTimer > 0) {
+      kart.comboTimer = Math.max(0, kart.comboTimer - dt);
+      if (kart.comboTimer <= 0) kart.combo = 0;
+    }
     kart.slickCooldown = Math.max(0, kart.slickCooldown - dt);
     kart.bumpCooldown = Math.max(0, kart.bumpCooldown - dt);
 
@@ -382,6 +433,34 @@
         var d2 = dx * dx + dy * dy;
         if (d2 >= minDist * minDist || d2 === 0) continue;
         var d = Math.sqrt(d2);
+        // Golden Lantern contact: the glowing kart spins whoever
+        // it touches (a shield lantern pops instead, two glowing
+        // karts just bounce). hitKart owns those rules.
+        if ((a.starTime > 0) !== (b.starTime > 0)) {
+          var glowing = a.starTime > 0 ? a : b;
+          var victim = glowing === a ? b : a;
+          var shielded = victim.shield;
+          // Escape window: a victim already spinning (from any
+          // hit) cannot be hit again, so without grace a glowing
+          // kart parked on them would re-spin them the frame the
+          // first spin ends — a double penalty with no way out.
+          // Touching a spinning victim therefore (re)arms the
+          // same grace a popped shield gets; it only starts
+          // counting down once the spin is over and contact
+          // alone no longer refreshes it.
+          if (victim.spinTime > 0 && !victim.finished) {
+            victim.starGrace = Math.max(victim.starGrace || 0, 1.4);
+          } else if (victim.starGrace <= 0 && LK.hitKart && LK.hitKart(G, victim,
+              glowing.isPlayer ? '' : 'Golden Lantern! You spun once.', glowing)) {
+            victim.starGrace = 1.4;
+            if (glowing.isPlayer && !shielded && G.raceStats) {
+              G.raceStats.starHits = (G.raceStats.starHits || 0) + 1;
+              G.banner = 'Golden touch! ' + victim.name + ' spun!';
+              G.bannerTime = 1.4;
+            }
+            if (victim.isPlayer || glowing.isPlayer) LK.audio.bump();
+          }
+        }
         var push = (minDist - d) / 2;
         var nx = dx / d, ny = dy / d;
         a.x -= nx * push; a.y -= ny * push;
@@ -424,6 +503,8 @@
     kart.drifting = false;
     kart.driftCharge = 0;
     kart.driftTier = 0;
+    kart.combo = 0;
+    kart.comboTimer = 0;
     kart.slipCharge = 0;
     kart.drafting = false;
     kart.ai.progressMark = kart.progress;

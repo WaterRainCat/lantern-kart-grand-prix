@@ -171,6 +171,41 @@
       ctx.restore();
     }
 
+    // Golden Lantern glow: a pulsing gold aura with orbiting
+    // sparkles, unmistakable at racing speed — this kart is
+    // invincible and dangerous to touch until it fades.
+    if (kart.starTime > 0) {
+      var fade = LK.clamp(kart.starTime / 0.6, 0, 1);
+      ctx.save();
+      ctx.translate(kart.x, kart.y);
+      ctx.scale(scale || 1, scale || 1);
+      var pulse = 1 + Math.sin(time * 10 + kart.racerIndex) * 0.08;
+      var aura = ctx.createRadialGradient(0, 0, 8, 0, 0, 62 * pulse);
+      aura.addColorStop(0, 'rgba(255,225,120,' + 0.55 * fade + ')');
+      aura.addColorStop(0.65, 'rgba(255,190,60,' + 0.30 * fade + ')');
+      aura.addColorStop(1, 'rgba(255,190,60,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath(); ctx.arc(0, 0, 62 * pulse, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,220,110,' + 0.9 * fade + ')';
+      ctx.lineWidth = 3.4;
+      ctx.setLineDash([10, 8]);
+      ctx.lineDashOffset = -time * 90;
+      ctx.beginPath(); ctx.arc(0, 0, 47, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      for (var sp = 0; sp < 6; sp++) {
+        var sa = time * 3.4 + sp * Math.PI / 3 + kart.racerIndex;
+        var sx = Math.cos(sa) * 52, sy = Math.sin(sa) * 52;
+        ctx.fillStyle = 'rgba(255,240,170,' + fade + ')';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 7); ctx.lineTo(sx + 2.4, sy - 2.4);
+        ctx.lineTo(sx + 7, sy); ctx.lineTo(sx + 2.4, sy + 2.4);
+        ctx.lineTo(sx, sy + 7); ctx.lineTo(sx - 2.4, sy + 2.4);
+        ctx.lineTo(sx - 7, sy); ctx.lineTo(sx - 2.4, sy - 2.4);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Orbiting shield lantern, drawn unrotated around the kart.
     if (kart.shield || kart.shieldPop > 0) {
       var pop = kart.shieldPop > 0 ? 1 + (0.5 - kart.shieldPop) * 1.6 : 1;
@@ -374,6 +409,30 @@
       ctx.fillRect(-7, -30, 14, 7);
       ctx.fillStyle = '#fff7e6';
       ctx.beginPath(); ctx.arc(0, -11, 5.5, 0, Math.PI * 2); ctx.fill();
+    } else if (key === 'star') {
+      // A golden lantern with a star cut into its glow.
+      var halo = ctx.createRadialGradient(0, 0, 3, 0, 0, 30);
+      halo.addColorStop(0, 'rgba(255,225,120,0.95)');
+      halo.addColorStop(1, 'rgba(255,190,60,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath(); ctx.ellipse(0, 1, 14, 17, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(146,90,0,0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, 1, 7, 17, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#92600a';
+      ctx.fillRect(-8, -20, 16, 5);
+      ctx.fillRect(-8, 17, 16, 5);
+      ctx.fillStyle = '#fff7d6';
+      ctx.beginPath();
+      for (var pt = 0; pt < 10; pt++) {
+        var pa = -Math.PI / 2 + pt * Math.PI / 5;
+        var pr = pt % 2 ? 4.2 : 9.5;
+        var px = Math.cos(pa) * pr, py = 1 + Math.sin(pa) * pr;
+        if (pt === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill();
     }
     ctx.restore();
   };
@@ -675,7 +734,14 @@
     if (player.item) {
       var pulse = 1 + Math.sin(G.time * 6) * 0.06 + player.itemFlash * 0.25;
       LK.drawItemIcon(ctx, player.item, slotX, slotY, 58 * pulse);
-      text(ctx, LK.ITEMS[player.item].label, slotX, slotY + 52, 15, '#fff7e6', 'center', 900);
+      // Long names ("Golden Lantern", "Shield Lantern") at full
+      // size run edge-to-edge against the panel's left border
+      // when centred on the slot; shrink them a touch and nudge
+      // the centre right so the label sits inside the panel.
+      var itemLabel = LK.ITEMS[player.item].label;
+      var longLabel = itemLabel.length > 12;
+      text(ctx, itemLabel, slotX + (longLabel ? 8 : 0), slotY + 52,
+        longLabel ? 13.5 : 15, '#fff7e6', 'center', 900);
     } else {
       outlinedText(ctx, '?', slotX, slotY + 2, 40, 'rgba(255,247,230,0.45)');
       text(ctx, 'grab a box!', slotX, slotY + 52, 14, 'rgba(255,247,230,0.75)', 'center', 600);
@@ -700,6 +766,32 @@
       text(ctx, player.driftTier === 3 ? 'DRIFT MAX!' : 'DRIFT', 1218, 686, 12,
         player.driftTier === 3 ? '#ff9ecf' : '#fff7e6', 'center', 900);
     }
+    // Drift combo counter: chain links and the window left to
+    // defend them, stacked above the slipstream pill. A lone
+    // first link (×1) is only a hint to chain another drift, so
+    // it stays muted; the pill turns loud from ×2 up.
+    if (player.combo >= 1 && player.comboTimer > 0) {
+      panel(ctx, 530, 574, 220, 44,
+        player.combo >= 3 ? 'rgba(120,72,10,0.92)'
+          : player.combo >= 2 ? 'rgba(66,42,110,0.88)' : 'rgba(66,42,110,0.5)');
+      text(ctx, player.combo >= 2 ? 'DRIFT COMBO ×' + player.combo + '!' : 'DRIFT COMBO — chain it!',
+        640, 588, 14,
+        player.combo >= 3 ? '#ffd23f'
+          : player.combo >= 2 ? '#ffd6f2' : 'rgba(255,214,242,0.72)', 'center', 900);
+      ctx.fillStyle = 'rgba(255,247,230,0.2)';
+      roundRect(ctx, 552, 600, 176, 9, 4); ctx.fill();
+      ctx.fillStyle = player.combo >= 3 ? '#ffd23f'
+        : player.combo >= 2 ? '#ff9ecf' : 'rgba(255,158,207,0.55)';
+      roundRect(ctx, 552, 600,
+        176 * LK.clamp(player.comboTimer / LK.KART.comboWindow, 0, 1), 9, 4); ctx.fill();
+    }
+    // Golden Lantern countdown over the item panel.
+    if (player.starTime > 0) {
+      panel(ctx, 1036, 510, 226, 38, 'rgba(120,72,10,0.92)');
+      text(ctx, '★ GOLDEN ' + player.starTime.toFixed(1) + 's — touch to spin!',
+        1149, 530, 14.5, '#ffd23f', 'center', 900);
+    }
+
     // Slipstream charge: a centre pill that fills while you hold
     // a rival's tow, clear of the item slot and controls reminder.
     if (player.drafting || player.slipCharge > 0.05) {
@@ -762,8 +854,9 @@
     swatchY: 238, swatchSize: 62, swatchGap: 92,
     cardY: 330, cardW: 392, cardH: 146, cardX: [40, 444, 848],
     modeButtons: [
-      { id: 'single', label: 'SINGLE RACE', x: 362, y: 488, w: 240, h: 40 },
-      { id: 'cup', label: '★ FESTIVAL CUP · 3 CIRCUITS', x: 618, y: 488, w: 300, h: 40 }
+      { id: 'single', label: 'SINGLE RACE', x: 224, y: 488, w: 240, h: 40 },
+      { id: 'cup', label: '★ FESTIVAL CUP · 3 CIRCUITS', x: 480, y: 488, w: 300, h: 40 },
+      { id: 'difficulty', label: 'DIFFICULTY', x: 796, y: 488, w: 260, h: 40 }
     ],
     startButton: { x: 460, y: 538, w: 360, h: 60 }
   };
@@ -885,16 +978,26 @@
         i === G.trackIndex && !G.cupMode);
     });
 
-    // Mode toggle: one circuit, or the three-circuit Festival Cup.
+    // Mode toggle: one circuit, or the three-circuit Festival
+    // Cup — plus the difficulty cycler (Chill / Festival /
+    // Grand Prix), which always shows its current setting.
     L.modeButtons.forEach(function (button) {
-      var active = (button.id === 'cup') === !!G.cupMode;
+      var isDiff = button.id === 'difficulty';
+      var active = isDiff || ((button.id === 'cup') === !!G.cupMode);
       ctx.fillStyle = active ? 'rgba(138,47,94,0.95)' : 'rgba(23,18,51,0.72)';
       roundRect(ctx, button.x, button.y, button.w, button.h, 20); ctx.fill();
       ctx.strokeStyle = active ? '#ffd23f' : 'rgba(255,190,92,0.5)';
       ctx.lineWidth = active ? 3.2 : 2;
       roundRect(ctx, button.x, button.y, button.w, button.h, 20); ctx.stroke();
-      text(ctx, button.label, button.x + button.w / 2, button.y + button.h / 2 + 1,
-        18, active ? '#ffffff' : 'rgba(255,247,230,0.85)', 'center', 900);
+      // The difficulty cycler names itself: a bare "FESTIVAL ▸"
+      // reads as a mode, not as the difficulty setting it is.
+      // Smaller type so "DIFFICULTY · GRAND PRIX ▸" fits the
+      // same 260 px button as the other mode toggles.
+      var label = isDiff
+        ? 'DIFFICULTY · ' + LK.DIFFICULTIES[G.difficultyIndex == null ? 1 : G.difficultyIndex].label.toUpperCase() + ' ▸'
+        : button.label;
+      text(ctx, label, button.x + button.w / 2, button.y + button.h / 2 + 1,
+        isDiff ? 15.5 : 18, active ? '#ffffff' : 'rgba(255,247,230,0.85)', 'center', 900);
     });
 
     var btn = L.startButton;
@@ -911,13 +1014,13 @@
     ctx.restore();
 
     // Item legend so the tools read before the first box.
-    var legendX = 640 - (LK.ITEM_KEYS.length * 238) / 2;
+    var legendX = 640 - (LK.ITEM_KEYS.length * 206) / 2;
     LK.ITEM_KEYS.forEach(function (key, i) {
-      var lx = legendX + i * 238 + 26;
-      LK.drawItemIcon(ctx, key, lx, 634, 38);
-      text(ctx, LK.ITEMS[key].label, lx + 30, 634, 16.5, '#fff7e6', 'left', 800);
+      var lx = legendX + i * 206 + 24;
+      LK.drawItemIcon(ctx, key, lx, 634, 36);
+      text(ctx, LK.ITEMS[key].label, lx + 27, 634, 15, '#fff7e6', 'left', 800);
     });
-    text(ctx, 'Arrows / WASD drive · Space use item · Shift drift · C cup mode · P pause · M mute · Enter start',
+    text(ctx, 'Arrows / WASD drive · Space use item · Shift drift · C cup · 1/2/3 difficulty · P pause · M mute · Enter start',
       640, 678, 16.5, 'rgba(255,247,230,0.85)', 'center', 600);
   };
 
@@ -980,8 +1083,9 @@
       ctx.fillRect(needleX - 2, meterY, 4, 20);
       outlinedText(ctx, (G.cup ? '★ CUP ROUND ' + (G.cup.round + 1) + ' / ' +
           LK.TRACK_DEFS.length + '  ·  ' : '') +
-          G.track.name + '  ·  ' + LK.TOTAL_LAPS + ' laps  ·  8 karts',
-        640, 650, 26, '#fff7e6');
+          G.track.name + '  ·  ' + LK.TOTAL_LAPS + ' laps  ·  8 karts  ·  ⚑ ' +
+          LK.DIFFICULTIES[G.difficultyIndex == null ? 1 : G.difficultyIndex].label,
+        640, 650, 23, '#fff7e6');
     } else {
       outlinedText(ctx, 'GO!', 640, 300, 150, '#9be15d');
     }
@@ -1000,7 +1104,9 @@
     outlinedText(ctx, 'PAUSED', 640, 228, 52, '#ffd23f');
     text(ctx, G.track.name + ' · Lap ' +
       Math.min(G.karts.find(function (k) { return k.isPlayer; }).lap, LK.TOTAL_LAPS) +
-      ' of ' + LK.TOTAL_LAPS, 640, 272, 19, 'rgba(255,247,230,0.9)', 'center', 600);
+      ' of ' + LK.TOTAL_LAPS + ' · ⚑ ' +
+      LK.DIFFICULTIES[G.difficultyIndex == null ? 1 : G.difficultyIndex].label,
+      640, 272, 19, 'rgba(255,247,230,0.9)', 'center', 600);
     LK.PAUSE_BUTTONS.forEach(function (button) {
       ctx.fillStyle = 'rgba(255,247,230,0.12)';
       roundRect(ctx, button.x, button.y, button.w, button.h, 14); ctx.fill();
@@ -1077,14 +1183,57 @@
       ctx.lineWidth = 2.4;
       roundRect(ctx, bx, baseY - bh, 184, bh, 10); ctx.stroke();
       outlinedText(ctx, String(placeIndex + 1), bx + 92, baseY - bh / 2, 64, '#ffffff');
+      // The winner's kart bounces on its block under a golden
+      // trophy; the other two sit still and applaud politely.
+      var bounce = placeIndex === 0 ? Math.abs(Math.sin(G.time * 3.2)) * 13 : 0;
       var parked = {
-        x: bx + 92, y: baseY - bh - 44, angle: -Math.PI / 2, steerVisual: 0,
+        x: bx + 92, y: baseY - bh - 44 - bounce, angle: -Math.PI / 2, steerVisual: 0,
         body: kart.body, trim: kart.trim, helmet: kart.helmet,
         racerIndex: kart.racerIndex, boostTime: 0, drifting: false, driftDir: 0,
-        shield: false, shieldPop: 0
+        shield: false, shieldPop: 0, starTime: placeIndex === 0 ? 2 : 0
       };
       LK.drawKart(ctx, parked, G.time, 1.25);
-      text(ctx, kart.name, bx + 92, baseY - bh - 104, 24,
+      if (placeIndex === 0) {
+        var tx = bx + 92, ty = baseY - bh - 172 - bounce * 0.6;
+        ctx.save();
+        ctx.translate(tx, ty);
+        var trophyGlow = ctx.createRadialGradient(0, 0, 4, 0, 0, 52);
+        trophyGlow.addColorStop(0, 'rgba(255,225,120,0.75)');
+        trophyGlow.addColorStop(1, 'rgba(255,190,60,0)');
+        ctx.fillStyle = trophyGlow;
+        ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#d9a41f';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(-26, -8, 13, Math.PI * 0.4, Math.PI * 1.45); ctx.stroke();
+        ctx.beginPath(); ctx.arc(26, -8, 13, -Math.PI * 0.45, Math.PI * 0.6); ctx.stroke();
+        var cupGrad = ctx.createLinearGradient(-24, -26, 24, 22);
+        cupGrad.addColorStop(0, '#ffe98a');
+        cupGrad.addColorStop(0.55, '#ffd23f');
+        cupGrad.addColorStop(1, '#d9a41f');
+        ctx.fillStyle = cupGrad;
+        ctx.beginPath();
+        ctx.moveTo(-24, -26); ctx.lineTo(24, -26);
+        ctx.quadraticCurveTo(23, 12, 6, 18);
+        ctx.lineTo(6, 28); ctx.lineTo(16, 28); ctx.lineTo(16, 36);
+        ctx.lineTo(-16, 36); ctx.lineTo(-16, 28); ctx.lineTo(-6, 28);
+        ctx.lineTo(-6, 18);
+        ctx.quadraticCurveTo(-23, 12, -24, -26);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(146,90,0,0.8)';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.fillStyle = '#fff7d6';
+        ctx.beginPath();
+        for (var tp = 0; tp < 10; tp++) {
+          var ta = -Math.PI / 2 + tp * Math.PI / 5;
+          var tr = tp % 2 ? 4.6 : 10.5;
+          var tpx = Math.cos(ta) * tr, tpy = -6 + Math.sin(ta) * tr;
+          if (tp === 0) ctx.moveTo(tpx, tpy); else ctx.lineTo(tpx, tpy);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      text(ctx, kart.name, bx + 92, baseY - bh - (placeIndex === 0 ? 122 : 104), 24,
         kart.isPlayer ? '#ffd23f' : '#fff7e6', 'center', 900);
       text(ctx, resultText(G, kart),
         bx + 92, baseY + 24, 18, 'rgba(255,247,230,0.9)', 'center', 600);

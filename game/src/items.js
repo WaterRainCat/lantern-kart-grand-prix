@@ -1,7 +1,8 @@
 // items.js — festival items: boxes, the draw table, and every effect.
 // Boost Chili (flame boost), Bubble Trap (dropped spinner), Paper
 // Plane (homing hit on the kart ahead), Shield Lantern (eats one
-// hit) and Ink Slick (a lingering puddle that steals all grip).
+// hit), Ink Slick (a lingering puddle that steals all grip) and
+// the Golden Lantern (brief invincible glow that spins on touch).
 // The draw table tilts by position, so items make comebacks:
 // leaders mostly draw defence, trailing racers draw speed and planes.
 (function () {
@@ -25,7 +26,10 @@
       bubble: 26 - 10 * t,
       plane: 6 + 30 * t,
       shield: 30 - 14 * t,
-      slick: 18 - 6 * t
+      slick: 18 - 6 * t,
+      // The Golden Lantern is the comeback jackpot: almost never
+      // for the leader, a real hope from the back of the field.
+      star: 2 + 15 * t
     };
   }
 
@@ -50,6 +54,13 @@
   // spin exactly once (karts.js owns the spin itself).
   LK.hitKart = function (G, kart, sourceLabel, owner) {
     if (kart.spinTime > 0 || kart.finished) return false;
+    if (kart.starTime > 0) {
+      // Glowing karts shrug hits off entirely — the plane or
+      // bubble is spent, the lantern keeps burning.
+      LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 14, 160);
+      if (kart.isPlayer) { G.banner = 'Golden Lantern shrugs it off!'; G.bannerTime = 1.2; }
+      return true;
+    }
     if (kart.shield) {
       kart.shield = false;
       kart.shieldPop = 0.5;
@@ -72,6 +83,11 @@
   // eats it. The puddle stays briefly for one more kart, then dries.
   LK.applySlick = function (G, kart, owner) {
     if (kart.spinTime > 0 || kart.finished || kart.slideTime > 0) return false;
+    if (kart.starTime > 0) {
+      kart.slickCooldown = 2.5; // glides over the ink, grip intact
+      LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 12, 140);
+      return true;
+    }
     if (kart.shield) {
       kart.shield = false;
       kart.shieldPop = 0.5;
@@ -130,6 +146,16 @@
     } else if (key === 'shield') {
       kart.shield = true;
       if (kart.isPlayer) LK.audio.shieldUp();
+    } else if (key === 'star') {
+      kart.starTime = LK.KART.starTime;
+      kart.slideTime = 0; // lighting it also shakes off any ink
+      LK.spawnBurst(G, kart.x, kart.y, '#ffd23f', 34, 240);
+      LK.spawnBurst(G, kart.x, kart.y, '#fff0aa', 20, 170);
+      if (kart.isPlayer) {
+        G.banner = '★ GOLDEN LANTERN! ★';
+        G.bannerTime = 1.4;
+        if (LK.audio.star) LK.audio.star();
+      }
     }
     return true;
   };

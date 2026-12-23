@@ -29,6 +29,7 @@
     frozen: false,
     onPlayerFinish: null,
     cupMode: false, // title toggle: single race vs Festival Cup
+    difficultyIndex: 1, // 0 Chill, 1 Festival, 2 Grand Prix (persisted)
     cup: null,      // { round, points, lastPoints, wins } by racerIndex
     profile: null,  // persisted races/wins/podiums/cups/achievements
     raceStats: null,
@@ -83,6 +84,22 @@
     } catch (err) { /* private mode: achievements just do not persist */ }
   }
   G.profile = loadProfile();
+
+  // Difficulty persists between visits; anything unreadable or
+  // out of range falls back to Festival, the original balance.
+  try {
+    var savedDiff = parseInt(window.localStorage.getItem('lantern-kart-difficulty'), 10);
+    if (savedDiff >= 0 && savedDiff < LK.DIFFICULTIES.length) G.difficultyIndex = savedDiff;
+  } catch (err) { /* private mode: Festival it is */ }
+
+  function setDifficulty(index) {
+    G.difficultyIndex = ((index % LK.DIFFICULTIES.length) + LK.DIFFICULTIES.length) %
+      LK.DIFFICULTIES.length;
+    try {
+      window.localStorage.setItem('lantern-kart-difficulty', String(G.difficultyIndex));
+    } catch (err) { /* private mode: this visit only */ }
+  }
+  LK.setDifficulty = setDifficulty;
 
   // Award this race's cup points from the standings snapshot at the
   // moment the player crosses (unfinished rivals rank by progress,
@@ -141,7 +158,9 @@
       'ink-master': (stats.inkHits || 0) >= 1,
       'cup-champion': !!(champion && champion.isPlayer),
       'perfect-start': !!stats.perfectStart,
-      'slipstream-ace': (stats.slipstreams || 0) >= 2
+      'slipstream-ace': (stats.slipstreams || 0) >= 2,
+      'drift-combo': (stats.maxCombo || 0) >= 3,
+      'golden-touch': (stats.starHits || 0) >= 1
     };
     G.newAchievements = [];
     LK.ACHIEVEMENTS.forEach(function (ach) {
@@ -171,7 +190,7 @@
     state.finishDelay = 0;
     state.bestLapStored = storedBestLap();
     state.raceStats = { spins: 0, driftBoosts: 0, shortcut: false, hitsCaused: 0,
-      inkHits: 0, perfectStart: false, slipstreams: 0 };
+      inkHits: 0, perfectStart: false, slipstreams: 0, maxCombo: 0, starHits: 0 };
     state.newAchievements = [];
     state.posToast = '';
     state.posToastTime = 0;
@@ -265,7 +284,11 @@
     }
     for (var m = 0; m < L.modeButtons.length; m++) {
       if (hit(L.modeButtons[m], click)) {
-        G.cupMode = L.modeButtons[m].id === 'cup';
+        if (L.modeButtons[m].id === 'difficulty') {
+          setDifficulty(G.difficultyIndex + 1); // cycles Chill → Festival → Grand Prix
+        } else {
+          G.cupMode = L.modeButtons[m].id === 'cup';
+        }
         LK.audio.startMusic();
         LK.audio.click();
         return;
@@ -314,6 +337,9 @@
       if (G.mode === 'title') {
         if (code === 'Enter' || code === 'Space') startRace(false);
         if (code === 'KeyC') G.cupMode = !G.cupMode;
+        if (code === 'Digit1') setDifficulty(0);
+        if (code === 'Digit2') setDifficulty(1);
+        if (code === 'Digit3') setDifficulty(2);
         if (code === 'ArrowLeft' || code === 'KeyA') {
           G.colourIndex = (G.colourIndex + LK.PLAYER_COLOURS.length - 1) % LK.PLAYER_COLOURS.length;
           LK.newRace(G);

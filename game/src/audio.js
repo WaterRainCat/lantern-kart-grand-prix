@@ -205,6 +205,23 @@
     });
     noiseBurst(0.35, 0.08, 2000);
   };
+  // Drift combo: the chirp climbs a scale step per chain link,
+  // so a ×4 sounds like the run it is.
+  LK.audio.combo = function (links) {
+    if (!ready()) return;
+    var base = SCALE[Math.min(SCALE.length - 1, 2 + links)];
+    tone(base, now(), 0.16, 'triangle', 0.17);
+    tone(base * 1.5, now() + 0.07, 0.24, 'triangle', 0.17);
+    noiseBurst(0.3, 0.07, 2200);
+  };
+  // Golden Lantern lit: a little festival fanfare of its own.
+  LK.audio.star = function () {
+    if (!ready()) return;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach(function (freq, i) {
+      tone(freq, now() + i * 0.08, 0.42, 'triangle', 0.17);
+    });
+    noiseBurst(0.5, 0.06, 4200);
+  };
   // Over-revved launch: tyres squealing in place.
   LK.audio.overRev = function () {
     if (!ready()) return;
