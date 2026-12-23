@@ -6,7 +6,8 @@ A lantern-festival kart race at dusk: paper lanterns line the circuit,
 the start gantry is a festival banner, the shield is a lantern that
 orbits your kart, and the boost is a mouthful of festival chili. The
 theme gives every mechanic an original name and look — Boost Chili,
-Bubble Trap, Paper Plane, Shield Lantern, Ink Slick, Golden Lantern —
+Bubble Trap, Paper Plane, Shield Lantern, Ink Slick, Golden Lantern,
+Firecracker —
 with no borrowed
 characters, items or music. Drivers wear helmets with little cat ears,
 because the festival is run by cats.
@@ -26,9 +27,14 @@ shield orbit) read before they hit.
 1. **Completeness** — title/select (6 kart colours, 3 circuits, single
    race or Festival Cup, Chill/Festival/Grand Prix difficulty kept in
    localStorage), countdown lights on a painted grid, 5 laps
-   against 7 AI rivals, item boxes, lap/position/standings/minimap
-   HUD, chequered finish, podium + results, best lap, profile and
-   achievements in localStorage, pause and mute.
+   against 7 AI rivals with named personalities (Drifter, Trickster,
+   Smooth, Guardian, Gambler, Charger, Rookie — shown on name tags,
+   standings and results, and driving how each rival actually races),
+   item boxes, lap/position/standings/minimap HUD, a best-lap ghost
+   replayed from a stored trace with S1–S3 sector splits against your
+   best sectors, chequered finish, podium + results, best lap,
+   profile and 14 achievements in localStorage, pause, mute and a
+   screen-shake toggle.
 2. **Fun and depth** — the Festival Cup chains all three circuits with
    championship points, so a safe 2nd can beat a win-then-crash; the
    Moonlit Pine dirt shortcut (shorter but slower and narrow, some AI
@@ -37,7 +43,12 @@ shield orbit) read before they hit.
    position-tilted item draws so 8th place draws planes, chili and
    the rare Golden Lantern (3.2 s invincible at boost pace, spins on
    touch, shield pops with a grace window) while the leader draws
-   shields and ink; drift combos that reward chaining boosts bend
+   shields and ink; the Firecracker, tossed ahead to skid into the
+   racing line and bang-spin everyone still inside its pink ring,
+   which always marks exactly the blast radius (an inner gold ring
+   counts the fuse down); a ghost of your own best lap and
+   sector splits that turn every lap into a time trial inside the
+   race; drift combos that reward chaining boosts bend
    to bend; difficulty-scaled rubber-banding; racing lines worth learning on the
    harbour S-curves. The rocket start (feather the rev needle into
    the green at GO, red means wheelspin, rivals roll by skill) and
@@ -55,7 +66,10 @@ shield orbit) read before they hit.
    sunset harbour, fireflies in the moonlit pines, snowfall over the
    bamboo ridge), curbs, centre dashes, grandstand, ponds, bamboo,
    flower confetti, lantern posts, position-gain toasts and podium
-   fireworks, all procedural; karts distinct by colour with name tags.
+   fireworks, all procedural; karts distinct by colour with name
+   tags that carry each rival's personality; and a final lap where
+   festival nightfall drains the light, stars come out and every
+   kart's headlight cone switches on.
 5. **Structure** — one file per job (config / track / karts / items /
    render / audio / input / shots / main), functions named for what
    they do, zero dependencies.
@@ -71,5 +85,10 @@ shield orbit) read before they hit.
   blits it and draws only karts, items, particles and HUD per frame.
 - Music is a generative pentatonic loop; the engine pitch tracks
   speed. Audio starts on the first user gesture, M mutes.
+- The ghost is a sampled trace (position + heading every 0.12 s,
+  capped) of your fastest lap per circuit in localStorage, replayed
+  by lap time and interpolated between samples; sector bests are
+  three numbers beside it. Both are best-effort — private mode just
+  races without them, and a slower lap never replaces the ghost.
 - `?shot=start|play|items|end` freezes deterministic race states for
   the entry screenshots — real renders of the game's own code.

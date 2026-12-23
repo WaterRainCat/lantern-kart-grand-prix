@@ -46,7 +46,14 @@
     // Drift combo: release another drift boost within the window
     // and the chain grows — each link adds a little boost time
     // (capped), a rising chirp and a HUD counter to defend.
-    comboWindow: 4.5, comboBonusPerLink: 0.14, comboBonusCap: 0.56
+    comboWindow: 4.5, comboBonusPerLink: 0.14, comboBonusCap: 0.56,
+    // Firecracker: tossed ahead, a short fuse, then a festival
+    // bang that spins every rival still inside the ring. The
+    // pink dashed ring always marks exactly crackerRadius (the
+    // inner gold ring only counts the fuse down) — brake, steer
+    // out of the pink, or let a shield lantern eat it. The
+    // thrower is never caught.
+    crackerFuse: 1.05, crackerRadius: 118, crackerThrow: 430
   };
 
   // Difficulty, picked on the title screen and kept in
@@ -61,16 +68,33 @@
 
   // The eight festival racers. Index 0 is always the player; the player
   // may recolour their kart on the title screen, rivals keep theirs so
-  // you can learn who is who by colour, as the judge asked.
+  // you can learn who is who by colour, as the judge asked. Every
+  // rival also races with a personality you can learn: `trait` is
+  // the label on their name tag and in the standings, and the
+  // numbers beside it are how they actually drive — lineAmp is how
+  // wide they wander off the centreline, drift is how eagerly
+  // they throw the kart sideways, items scales how long they sit
+  // on an item before using it, shortcut is how often they take
+  // the dirt, wobble is steering noise, and guard is how hard
+  // they step aside to defend a place. Personalities move style,
+  // never raw pace: skill alone sets how fast a rival is.
   LK.RACERS = [
-    { name: 'You',      body: '#ff8a3d', trim: '#fff3d6', helmet: '#ffd23f', skill: 1.00 },
-    { name: 'Miso',     body: '#e5484d', trim: '#ffe9e9', helmet: '#ffffff', skill: 0.985 },
-    { name: 'Pudding',  body: '#ffd23f', trim: '#7a4a00', helmet: '#e5484d', skill: 0.965 },
-    { name: 'Sora',     body: '#3d9be9', trim: '#eaf6ff', helmet: '#ffffff', skill: 0.955 },
-    { name: 'Basil',    body: '#43b581', trim: '#eafff3', helmet: '#ffd23f', skill: 0.94 },
-    { name: 'Plum',     body: '#9b5de5', trim: '#f3eaff', helmet: '#ffd6f2', skill: 0.925 },
-    { name: 'Cocoa',    body: '#a9713f', trim: '#fff0dd', helmet: '#43b581', skill: 0.91 },
-    { name: 'Yuki',     body: '#f4f7fb', trim: '#3d9be9', helmet: '#3d9be9', skill: 0.895 }
+    { name: 'You',      body: '#ff8a3d', trim: '#fff3d6', helmet: '#ffd23f', skill: 1.00,
+      trait: 'Festival Star', lineAmp: 38, drift: 0.5, items: 1, shortcut: 0.45, wobble: 0.01, guard: 34 },
+    { name: 'Miso',     body: '#e5484d', trim: '#ffe9e9', helmet: '#ffffff', skill: 0.985,
+      trait: 'Drifter', lineAmp: 30, drift: 1, items: 1, shortcut: 0.4, wobble: 0.008, guard: 30 },
+    { name: 'Pudding',  body: '#ffd23f', trim: '#7a4a00', helmet: '#e5484d', skill: 0.965,
+      trait: 'Trickster', lineAmp: 46, drift: 0.45, items: 0.45, shortcut: 0.75, wobble: 0.014, guard: 26 },
+    { name: 'Sora',     body: '#3d9be9', trim: '#eaf6ff', helmet: '#ffffff', skill: 0.955,
+      trait: 'Smooth', lineAmp: 16, drift: 0.3, items: 1.1, shortcut: 0.3, wobble: 0.004, guard: 22 },
+    { name: 'Basil',    body: '#43b581', trim: '#eafff3', helmet: '#ffd23f', skill: 0.94,
+      trait: 'Guardian', lineAmp: 20, drift: 0.35, items: 0.7, shortcut: 0.2, wobble: 0.006, guard: 58 },
+    { name: 'Plum',     body: '#9b5de5', trim: '#f3eaff', helmet: '#ffd6f2', skill: 0.925,
+      trait: 'Gambler', lineAmp: 52, drift: 0.7, items: 0.85, shortcut: 0.95, wobble: 0.02, guard: 24 },
+    { name: 'Cocoa',    body: '#a9713f', trim: '#fff0dd', helmet: '#43b581', skill: 0.91,
+      trait: 'Charger', lineAmp: 40, drift: 0.65, items: 0.8, shortcut: 0.55, wobble: 0.012, guard: 66 },
+    { name: 'Yuki',     body: '#f4f7fb', trim: '#3d9be9', helmet: '#3d9be9', skill: 0.895,
+      trait: 'Rookie', lineAmp: 58, drift: 0.25, items: 1.7, shortcut: 0.35, wobble: 0.028, guard: 18 }
   ];
 
   LK.PLAYER_COLOURS = [
@@ -99,9 +123,11 @@
     slick:  { label: 'Ink Slick',      short: 'INK',    colour: '#3a2b5c',
               blurb: 'Spill festival ink: karts through it slide with no grip.' },
     star:   { label: 'Golden Lantern', short: 'GOLD',   colour: '#ffd23f',
-              blurb: 'Glow invincible at boost pace; touch a rival to spin them.' }
+              blurb: 'Glow invincible at boost pace; touch a rival to spin them.' },
+    cracker: { label: 'Firecracker',   short: 'CRACKER', colour: '#ff4d6d',
+              blurb: 'Toss it ahead: the bang spins every rival in the ring.' }
   };
-  LK.ITEM_KEYS = ['chili', 'bubble', 'plane', 'shield', 'slick', 'star'];
+  LK.ITEM_KEYS = ['chili', 'bubble', 'plane', 'shield', 'slick', 'star', 'cracker'];
 
   // Festival Cup: all three circuits back to back, points per race
   // by finishing position. Consistency beats one lucky win.
@@ -122,7 +148,9 @@
     { id: 'perfect-start', label: 'Perfect Start', blurb: 'Launch in the rev sweet zone at GO.' },
     { id: 'slipstream-ace', label: 'Slipstream Ace', blurb: 'Burst out of two slipstreams in one race.' },
     { id: 'drift-combo',  label: 'Combo Dancer',   blurb: 'Chain three drift boosts into one combo.' },
-    { id: 'golden-touch', label: 'Golden Touch',   blurb: 'Spin a rival while glowing with the Golden Lantern.' }
+    { id: 'golden-touch', label: 'Golden Touch',   blurb: 'Spin a rival while glowing with the Golden Lantern.' },
+    { id: 'firecracker',  label: 'Festival Bang',  blurb: 'Catch a rival inside your firecracker ring.' },
+    { id: 'ghost-chaser', label: 'Ghost Chaser',   blurb: 'Beat your stored ghost lap on any circuit.' }
   ];
 
   // Deterministic little RNG so screenshot scenes and decoration

@@ -222,6 +222,27 @@
     });
     noiseBurst(0.5, 0.06, 4200);
   };
+  // Firecracker fuse: a rising sizzle that sells the danger ring.
+  LK.audio.fuse = function () {
+    if (!ready()) return;
+    noiseBurst(0.7, 0.07, 5200);
+    tone(1560, now(), 0.6, 'sine', 0.035, 2340);
+  };
+  // The bang itself: a low thump under a crackle of pops.
+  LK.audio.cracker = function () {
+    if (!ready()) return;
+    noiseBurst(0.5, 0.26, 650);
+    tone(150, now(), 0.45, 'sine', 0.22, 45);
+    [0.05, 0.13, 0.22].forEach(function (delay) {
+      setTimeout(function () { noiseBurst(0.12, 0.14, 2800); }, delay * 1000);
+    });
+  };
+  // Sector split: green sectors chirp up, red ones dip down.
+  LK.audio.sector = function (faster) {
+    if (!ready()) return;
+    tone(faster ? 1046.5 : 587.33, now(), 0.14, 'triangle', 0.12);
+    tone(faster ? 1568 : 440, now() + 0.08, 0.2, 'triangle', 0.12);
+  };
   // Over-revved launch: tyres squealing in place.
   LK.audio.overRev = function () {
     if (!ready()) return;

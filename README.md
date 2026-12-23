@@ -6,7 +6,9 @@
 
 **Lantern Kart Grand Prix** — a tiny festival kart racer for the browser.
 Eight karts, five laps, three lantern-lit circuits, and a field of rivals
-who drift, grab items and fight for the racing line. Race a single
+with personalities of their own — a Drifter, a Gambler, a Guardian, a
+Rookie — who drift, grab items and fight for the racing line, while your
+own best lap replays beside you as a ghost to chase. Race a single
 circuit, or chain all three into the **Festival Cup** championship.
 A race is a five-lap sprint of about a minute: long enough for items
 and the shortcut gamble to swing the result, short enough to rematch
@@ -32,6 +34,7 @@ to make Miso earn her keep; the choice is remembered), then race.
 | 1 / 2 / 3 | Difficulty: Chill / Festival / Grand Prix (title screen) |
 | P / Esc | Pause (countdown included) |
 | M | Mute |
+| V | Screen shake on / off (remembered) |
 | Mouse / touch | Menus, pause & sound buttons, on-screen driving buttons |
 
 ## The race
@@ -47,9 +50,16 @@ to make Miso earn her keep; the choice is remembered), then race.
   (15-12-9-7-5-3-2-1 per race): consistency beats one lucky win. The
   HUD tracks your round and points, each finish shows the standings,
   and the final round crowns a cup champion under fireworks.
-- **Eight racers.** You start 5th against Miso, Pudding, Sora, Basil,
-  Plum, Cocoa and Yuki. Rivals follow racing lines, brake for bends,
-  drift, use items and rubber-band gently so the pack stays honest.
+- **Eight racers, seven personalities.** You start 5th against Miso
+  the Drifter, Pudding the Trickster, Sora the Smooth, Basil the
+  Guardian, Plum the Gambler, Cocoa the Charger and Yuki the Rookie —
+  the trait rides on every name tag, standings row and results line,
+  and it is how they actually drive: Miso throws the kart sideways at
+  every bend, Plum almost always takes the dirt shortcut, Basil guards
+  the line, Pudding fires items the instant she draws them, Yuki
+  wanders wide and forgets her item slot. Personalities move style,
+  never raw pace; rivals still brake for bends, use items and
+  rubber-band gently so the pack stays honest.
 - **Festival items.** Drive through a glowing box to draw one, tilted
   by position so trailing racers get comebacks and leaders get defence:
   - **Boost Chili** — 1.6 s of flame boost.
@@ -65,6 +75,14 @@ to make Miso earn her keep; the choice is remembered), then race.
     shield pops instead, with a grace window to escape — and a
     rival already spinning gets that same window, so nobody is
     re-spun the frame their first spin ends).
+  - **Firecracker** — toss it ahead and it skids into the racing
+    line, fuse sparking: the pink dashed ring always marks
+    exactly the blast radius, while an inner gold ring shrinks
+    as the fuse burns down. When it bangs, every rival still
+    inside the pink ring spins once (a shield lantern eats it,
+    the Golden Lantern shrugs it off, and the thrower is never
+    caught). Brake, steer out of the pink, or take the bang —
+    the ring always telegraphs it fairly.
 - **Feel.** Drift with intent: hold Shift through a bend, watch the
   smoke turn white → blue → orange → rainbow MAX, release for a
   tiered boost — then release another inside 4.5 s to grow a **drift
@@ -79,20 +97,33 @@ to make Miso earn her keep; the choice is remembered), then race.
   their own launches by skill. In the race, tuck in directly behind
   a rival to charge a slipstream, then burst past: everyone can
   draft, and a cooldown after each burst stops draft chains.
+- **Ghost & sector splits.** Your fastest lap on each circuit is
+  kept in `localStorage` as a sampled trace and replayed as a
+  translucent ghost kart, aligned to lap time from the start
+  line (the run from your grid slot to the line never counts,
+  for recording or replay) — beat it and the new lap becomes
+  the ghost. The lap is split into three
+  sectors (S1–S3 pips on the HUD); crossing a sector line flashes
+  your split against your stored best sector, green for time found,
+  pink for time lost, with a little chirp to match.
 - **Full race flow.** Title/select screen (colour, circuit, cup
   mode, difficulty), countdown lights and a rocket-start rev meter
-  on the grid, live HUD (lap counter with last-lap delta, position,
-  standings with live time gaps, minimap with item boxes and
-  hazards, item slot, speed, drift, combo and slipstream meters,
-  Golden Lantern countdown), final-lap call, chequered finish
-  gantry, a podium where the winner bounces under a golden trophy,
-  results table, confetti and fireworks, and a per-track best lap
-  kept in `localStorage`.
+  on the grid, live HUD (lap counter with last-lap delta, sector
+  splits and ghost pace, position, standings with personalities
+  and live time gaps, minimap with item boxes, hazards and lit
+  firecrackers, item slot, speed, drift, combo and slipstream
+  meters, Golden Lantern countdown), a final lap where festival
+  nightfall drains the light and every kart's headlights come on,
+  chequered finish gantry, a podium where the winner bounces under
+  a golden trophy, results table, confetti and fireworks, and a
+  per-track best lap kept in `localStorage`. Hits and bangs land
+  with a short screen shake (V toggles it, remembered).
 - **Profile & achievements.** Races, wins, podiums and cups persist in
-  `localStorage` alongside twelve achievements (Clean Whiskers,
+  `localStorage` alongside fourteen achievements (Clean Whiskers,
   Shortcut Gambler, Drift Star, Ink Master, Cup Champion, Perfect
-  Start, Slipstream Ace, Combo Dancer, Golden Touch…), announced on
-  the finish screen and counted on the title screen.
+  Start, Slipstream Ace, Combo Dancer, Golden Touch, Festival Bang,
+  Ghost Chaser…), announced on the finish screen and counted on the
+  title screen.
 - **Sound.** A generative pentatonic festival tune, a speed-tracking
   engine, and synthesised item/drift/countdown effects — all WebAudio,
   all original.
@@ -123,10 +154,10 @@ This copies `game/` and `screenshots/` to `out/` and writes
 
 - `game/src/config.js` — tuning, racers, items, cup points, achievements
 - `game/src/track.js` — circuits, spline sampling, shortcut, scenery pre-render
-- `game/src/karts.js` — player handling, rival AI, drift combos, Golden Lantern contact, laps, ranking
-- `game/src/items.js` — item boxes, draw table, traps, planes, shields, ink slicks, Golden Lantern
-- `game/src/render.js` — world, weather, karts, HUD, title, countdown, podium
+- `game/src/karts.js` — player handling, rival AI personalities, drift combos, Golden Lantern contact, laps, ranking
+- `game/src/items.js` — item boxes, draw table, traps, planes, shields, ink slicks, Golden Lantern, firecrackers
+- `game/src/render.js` — world, weather, nightfall headlights, ghost, karts, HUD, title, countdown, podium
 - `game/src/audio.js` — generative music, engine and effects
 - `game/src/input.js` — keyboard, mouse and touch
 - `game/src/shots.js` — deterministic screenshot scenes
-- `game/src/main.js` — the race state machine
+- `game/src/main.js` — the race state machine, ghost recording, sector splits

@@ -433,9 +433,80 @@
         if (pt === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
       ctx.closePath(); ctx.fill();
+    } else if (key === 'cracker') {
+      // A red festival firecracker with a gold band and a
+      // sparking fuse, tilted like it was just tossed.
+      ctx.rotate(0.55);
+      var crackerGlow = ctx.createRadialGradient(0, 0, 3, 0, 0, 30);
+      crackerGlow.addColorStop(0, 'rgba(255,77,109,0.55)');
+      crackerGlow.addColorStop(1, 'rgba(255,77,109,0)');
+      ctx.fillStyle = crackerGlow;
+      ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e5484d';
+      roundRect(ctx, -11, -20, 22, 40, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(90,10,20,0.8)';
+      ctx.lineWidth = 2;
+      roundRect(ctx, -11, -20, 22, 40, 7); ctx.stroke();
+      ctx.fillStyle = '#ffd23f';
+      ctx.fillRect(-11, -6, 22, 9);
+      ctx.fillStyle = '#fff7e6';
+      ctx.beginPath(); ctx.arc(0, -1.5, 4.6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#7a4a2b';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, -20); ctx.quadraticCurveTo(8, -30, 16, -27); ctx.stroke();
+      ctx.fillStyle = '#ffe98a';
+      [[17, -27, 4.5], [22, -31, 3], [13, -33, 2.6]].forEach(function (spark) {
+        ctx.beginPath(); ctx.arc(spark[0], spark[1], spark[2], 0, Math.PI * 2); ctx.fill();
+      });
     }
     ctx.restore();
   };
+
+  // A lit firecracker in the world: the red tube skids and
+  // spins inside its danger ring. The pink dashed ring is
+  // always exactly the blast radius (crackerRadius) — inside
+  // it when the fuse ends is a spin, outside it is a story.
+  // Only the inner gold ring shrinks, as a fuse countdown; it
+  // never marks the edge of the bang.
+  function drawFirecracker(ctx, cracker, time) {
+    var fuseFrac = LK.clamp(cracker.fuse / LK.KART.crackerFuse, 0, 1);
+    var blastR = LK.KART.crackerRadius;
+    var fuseR = Math.max(6, blastR * fuseFrac);
+    ctx.save();
+    ctx.translate(cracker.x, cracker.y);
+    ctx.fillStyle = 'rgba(255,77,109,' + (0.10 + 0.13 * (1 - fuseFrac)) + ')';
+    ctx.beginPath(); ctx.arc(0, 0, blastR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,77,109,0.95)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 8]);
+    ctx.lineDashOffset = -time * 70;
+    ctx.beginPath(); ctx.arc(0, 0, blastR, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,233,138,0.9)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, fuseR, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(2, 12, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.rotate(cracker.angle || 0);
+    ctx.fillStyle = '#e5484d';
+    roundRect(ctx, -24, -11, 48, 22, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,10,20,0.85)';
+    ctx.lineWidth = 2.2;
+    roundRect(ctx, -24, -11, 48, 22, 8); ctx.stroke();
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(-6, -11, 11, 22);
+    ctx.fillStyle = '#fff7e6';
+    ctx.beginPath(); ctx.arc(-0.5, 0, 4.4, 0, Math.PI * 2); ctx.fill();
+    // Fuse sparks spraying off the lit end.
+    for (var s = 0; s < 7; s++) {
+      var sa = time * 13 + s * 1.7 + (cracker.phase || 0);
+      ctx.fillStyle = s % 2 ? '#ffe98a' : '#ff8a3d';
+      ctx.beginPath();
+      ctx.arc(27 + Math.cos(sa) * 9, Math.sin(sa) * 9, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // ---------- world ----------
   function drawGantry(ctx, G, time) {
@@ -488,12 +559,87 @@
     ctx.restore();
   }
 
+  // Where the stored best-lap ghost is at this lap time, or
+  // null when there is no ghost or it has already finished its
+  // lap. Samples are [lapTime, x, y, angle] from the start
+  // line; interpolate so the ghost glides instead of stepping
+  // between samples. On lap one the player starts behind the
+  // line, so the ghost stays hidden until the kart crosses it
+  // and then runs on time-since-the-line — never a free head
+  // start over the grid-to-line run.
+  function ghostPose(G, player) {
+    if (!G.ghost || !player || G.mode !== 'race') return null;
+    var elapsed;
+    if (player.lap <= 1) {
+      if (!G.ghostArmed || G.ghostStart == null || player.progress <= 0) {
+        return null;
+      }
+      elapsed = G.raceTime - G.ghostStart;
+    } else {
+      elapsed = G.raceTime - player.lapStart;
+    }
+    var samples = G.ghost.samples;
+    if (elapsed < 0 || elapsed > G.ghost.time || !samples.length) return null;
+    var lo = 0, hi = samples.length - 1;
+    while (lo < hi) {
+      var mid = (lo + hi + 1) >> 1;
+      if (samples[mid][0] <= elapsed) lo = mid; else hi = mid - 1;
+    }
+    var a = samples[lo];
+    var b = samples[Math.min(samples.length - 1, lo + 1)];
+    var span = Math.max(0.001, b[0] - a[0]);
+    var t = LK.clamp((elapsed - a[0]) / span, 0, 1);
+    return {
+      x: LK.lerp(a[1], b[1], t),
+      y: LK.lerp(a[2], b[2], t),
+      angle: a[3] + LK.angleDelta(a[3], b[3]) * t
+    };
+  }
+
+  // Warm headlight cones ahead of every kart for the final-lap
+  // nightfall. Drawn once in the world pass and again after the
+  // screen-space dusk tint, so the beams stay visible instead
+  // of being dimmed under the very darkness they cut through.
+  function drawHeadlightCones(ctx, G, alpha) {
+    G.karts.forEach(function (kart) {
+      ctx.save();
+      ctx.translate(kart.x, kart.y);
+      ctx.rotate(kart.angle);
+      var beam = ctx.createLinearGradient(24, 0, 220, 0);
+      beam.addColorStop(0, 'rgba(255,233,138,' + alpha + ')');
+      beam.addColorStop(1, 'rgba(255,233,138,0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(26, -13);
+      ctx.lineTo(220, -62);
+      ctx.lineTo(220, 62);
+      ctx.lineTo(26, 13);
+      ctx.closePath(); ctx.fill();
+      var core = ctx.createLinearGradient(24, 0, 155, 0);
+      core.addColorStop(0, 'rgba(255,247,214,' + alpha * 0.75 + ')');
+      core.addColorStop(1, 'rgba(255,247,214,0)');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.moveTo(26, -7);
+      ctx.lineTo(155, -30);
+      ctx.lineTo(155, 30);
+      ctx.lineTo(26, 7);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    });
+  }
+
   LK.drawWorld = function (ctx, G) {
     var cam = G.camera;
     ctx.fillStyle = G.track.palette.grassA;
     ctx.fillRect(0, 0, LK.VIEW_W, LK.VIEW_H);
     ctx.save();
-    ctx.translate(LK.VIEW_W / 2, LK.VIEW_H / 2);
+    // Screen shake (V toggles it): a short decaying jitter on
+    // hits and bangs, deterministic from the clock so frozen
+    // screenshot scenes (shake = 0) never move.
+    var shakeAmp = (G.shakeEnabled === false ? 0 : (G.shake || 0)) * 13;
+    ctx.translate(LK.VIEW_W / 2 + Math.sin(G.time * 83) * shakeAmp,
+      LK.VIEW_H / 2 + Math.cos(G.time * 97) * shakeAmp * 0.7);
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-cam.x, -cam.y);
     ctx.drawImage(G.track.canvas, G.track.bounds.minX, G.track.bounds.minY);
@@ -502,6 +648,9 @@
     G.traps.forEach(function (trap) {
       if (trap.kind === 'slick') drawInkSlick(ctx, trap, G.time);
       else drawBubbleTrap(ctx, trap, G.time);
+    });
+    (G.crackers || []).forEach(function (cracker) {
+      drawFirecracker(ctx, cracker, G.time);
     });
 
     // Particles under the karts, then karts in y order for depth.
@@ -514,6 +663,43 @@
       ctx.fill();
     });
     ctx.globalAlpha = 1;
+
+    var me = G.karts.find(function (k) { return k.isPlayer; });
+    var nightfall = me && me.lap >= LK.TOTAL_LAPS && G.mode !== 'title';
+    // Final-lap headlights: warm cones ahead of every kart as
+    // the festival night falls (a second pass after the
+    // screen-space dusk tint, below, keeps them glowing).
+    if (nightfall) drawHeadlightCones(ctx, G, 0.55);
+    // The best-lap ghost: your own kart, translucent and
+    // ringed, replaying the stored trace at lap time. It never
+    // collides — it is a pace to chase, not a rival.
+    var ghost = ghostPose(G, me);
+    if (ghost && me) {
+      ctx.save();
+      ctx.globalAlpha = 0.58;
+      LK.drawKart(ctx, {
+        x: ghost.x, y: ghost.y, angle: ghost.angle, steerVisual: 0,
+        body: me.body, trim: '#ffffff', helmet: me.helmet,
+        racerIndex: 0, boostTime: 0, drifting: false, driftDir: 0,
+        shield: false, shieldPop: 0, starTime: 0, slideTime: 0,
+        drafting: false
+      }, G.time, 1);
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = 'rgba(191,227,255,0.85)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([7, 6]);
+      ctx.lineDashOffset = -G.time * 36;
+      ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 46, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '900 14px ' + FONT;
+      var ghostLabel = '👻 GHOST ' + LK.formatTime(G.ghost.time);
+      var ghostW = ctx.measureText(ghostLabel).width + 18;
+      ctx.fillStyle = 'rgba(20,52,80,0.78)';
+      roundRect(ctx, ghost.x - ghostW / 2, ghost.y - 74, ghostW, 22, 11); ctx.fill();
+      text(ctx, ghostLabel, ghost.x, ghost.y - 62, 14, '#bfe3ff', 'center', 900);
+      ctx.restore();
+    }
 
     var sorted = G.karts.slice().sort(function (a, b) { return a.y - b.y; });
     sorted.forEach(function (kart) { LK.drawKart(ctx, kart, G.time, 1); });
@@ -538,15 +724,32 @@
         text(ctx, 'YOU', kart.x, kart.y - 72 + bounce, 17, '#ffd23f', 'center', 900);
       } else {
         // Stagger tag heights by racer so a packed grid or a tight
-        // pack does not stack every name on the same line.
-        var tagY = kart.y - 52 - (kart.racerIndex % 2) * 17;
+        // pack does not stack every name on the same line. The
+        // personality rides under the name — Miso the Drifter,
+        // Plum the Gambler — so the field reads at a glance.
+        // On the packed countdown grid the trait line would
+        // stack tags into each other; the standings carry it
+        // there, and the tags grow once the race is running.
+        var showTrait = kart.trait && G.mode === 'race';
+        var tagY = kart.y - (showTrait ? 58 : 52) - (kart.racerIndex % 2) * 19;
         ctx.font = '700 13.5px ' + FONT;
-        var w = ctx.measureText(kart.name).width + 15;
+        var nameW = ctx.measureText(kart.name).width;
+        ctx.font = '700 10.5px ' + FONT;
+        var traitW = showTrait ? ctx.measureText(kart.trait).width : 0;
+        var w = Math.max(nameW, traitW) + 24;
         ctx.fillStyle = 'rgba(23,18,51,0.62)';
-        roundRect(ctx, kart.x - w / 2, tagY - 10, w, 19, 9); ctx.fill();
+        roundRect(ctx, kart.x - w / 2, tagY - (showTrait ? 17 : 10), w,
+          showTrait ? 33 : 19, 9); ctx.fill();
         ctx.fillStyle = kart.body;
-        ctx.beginPath(); ctx.arc(kart.x - w / 2 + 10, tagY, 4.6, 0, Math.PI * 2); ctx.fill();
-        text(ctx, kart.name, kart.x + 5, tagY + 0.5, 13.5, '#fff7e6', 'center');
+        ctx.beginPath();
+        ctx.arc(kart.x - w / 2 + 10, tagY - (showTrait ? 7 : 0), 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        text(ctx, kart.name, kart.x + 5, tagY - (showTrait ? 7 : 0),
+          13.5, '#fff7e6', 'center');
+        if (showTrait) {
+          text(ctx, kart.trait, kart.x + 5, tagY + 8, 10.5,
+            'rgba(255,214,242,0.92)', 'center', 700);
+        }
       }
     });
     ctx.restore();
@@ -588,6 +791,43 @@
       }
       ctx.globalAlpha = 1;
     })();
+
+    // Festival nightfall: on the final lap the light drains
+    // toward dusk as you run — lanterns and headlights take
+    // over. Pure atmosphere; grip and pace are unchanged.
+    var meNow = G.karts.find(function (k) { return k.isPlayer; });
+    if (meNow && meNow.lap >= LK.TOTAL_LAPS && G.mode !== 'title') {
+      var lenNow = G.track.length;
+      var lapFrac = LK.clamp((((meNow.progress % lenNow) + lenNow) % lenNow) / lenNow, 0, 1);
+      var dusk = 0.26 + lapFrac * 0.24;
+      var duskGrad = ctx.createLinearGradient(0, 0, 0, LK.VIEW_H);
+      duskGrad.addColorStop(0, 'rgba(18,16,64,' + dusk + ')');
+      duskGrad.addColorStop(0.55, 'rgba(38,20,78,' + dusk * 0.72 + ')');
+      duskGrad.addColorStop(1, 'rgba(64,24,72,' + dusk * 0.9 + ')');
+      ctx.fillStyle = duskGrad;
+      ctx.fillRect(0, 0, LK.VIEW_W, LK.VIEW_H);
+      // Stars pricking through as it darkens.
+      ctx.fillStyle = 'rgba(255,247,230,0.8)';
+      for (var star = 0; star < 42; star++) {
+        var sx = (Math.abs(Math.sin(star * 91.7) * 43758.5) % 1) * LK.VIEW_W;
+        var sy = (Math.abs(Math.sin(star * 47.3) * 12543.1) % 1) * 300;
+        ctx.globalAlpha = 0.25 + lapFrac * 0.6 *
+          (0.5 + 0.5 * Math.sin(G.time * 2.4 + star * 1.9));
+        ctx.beginPath(); ctx.arc(sx, sy, 1.7, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Headlights again, over the dusk: re-apply the camera
+      // transform (shake included) and add the beams back with
+      // a lighter composite so they read as light, not paint.
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(LK.VIEW_W / 2 + Math.sin(G.time * 83) * shakeAmp,
+        LK.VIEW_H / 2 + Math.cos(G.time * 97) * shakeAmp * 0.7);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cam.x, -cam.y);
+      drawHeadlightCones(ctx, G, 0.34);
+      ctx.restore();
+    }
 
     // Boost speed-lines vignette.
     var player = G.karts.find(function (k) { return k.isPlayer; });
@@ -653,6 +893,11 @@
       ctx.fillStyle = trap.kind === 'slick' ? '#c9a7ff' : '#ff9ecf';
       ctx.beginPath(); ctx.arc(mapX(trap.x), mapY(trap.y), 3.4, 0, Math.PI * 2); ctx.fill();
     });
+    // A lit firecracker blinks red on the map until it bangs.
+    (G.crackers || []).forEach(function (cracker) {
+      ctx.fillStyle = Math.sin(G.time * 16) > 0 ? '#ff4d6d' : '#ffe98a';
+      ctx.beginPath(); ctx.arc(mapX(cracker.x), mapY(cracker.y), 4.4, 0, Math.PI * 2); ctx.fill();
+    });
     G.karts.forEach(function (kart) {
       ctx.fillStyle = kart.body;
       ctx.strokeStyle = kart.isPlayer ? '#ffffff' : 'rgba(0,0,0,0.5)';
@@ -695,6 +940,36 @@
         156, 165, 17, '#ffd6f2', 'center', 900);
     }
 
+    // Sector splits + ghost pace, under the cup pill (or the
+    // lap panel in a single race): three sector pips, the last
+    // split against your stored best sector, and the ghost
+    // lap you are chasing. Green is time found, pink is lost.
+    var sectorY = G.cup ? 192 : 144;
+    panel(ctx, 18, sectorY, 276, 46, 'rgba(20,52,80,0.82)');
+    for (var sec = 0; sec < 3; sec++) {
+      var secX = 48 + sec * 44;
+      ctx.fillStyle = sec === (G.sector || 0) ? '#ffd23f'
+        : sec < (G.sector || 0) ? '#9be15d' : 'rgba(255,247,230,0.3)';
+      roundRect(ctx, secX - 17, sectorY + 9, 34, 12, 6); ctx.fill();
+      text(ctx, 'S' + (sec + 1), secX, sectorY + 34, 12.5,
+        sec === (G.sector || 0) ? '#ffd23f' : 'rgba(255,247,230,0.8)',
+        'center', 900);
+    }
+    var splitText = 'warming up';
+    var splitColour = 'rgba(255,247,230,0.75)';
+    if (G.sectorDelta != null && G.sectorDeltaTime > 0) {
+      splitText = 'S' + (G.sectorDeltaSector + 1) + ' ' +
+        (G.sectorDelta < 0 ? '−' : '+') +
+        Math.abs(G.sectorDelta).toFixed(2) + 's vs best';
+      splitColour = G.sectorDelta < 0 ? '#9be15d' : '#ff9ecf';
+    } else if (G.ghost) {
+      splitText = 'ghost lap ' + LK.formatTime(G.ghost.time);
+      splitColour = '#bfe3ff';
+    }
+    text(ctx, splitText, 282, sectorY + 17, 14.5, splitColour, 'right', 900);
+    text(ctx, G.ghost ? '👻 chase ghost' : 'no ghost yet',
+      282, sectorY + 35, 12.5, 'rgba(191,227,255,0.85)', 'right', 700);
+
     // Position and live standings, top right.
     panel(ctx, 992, 16, 270, 206);
     outlinedText(ctx, LK.ordinal(player.position), 1062, 54, 52, '#ffd23f');
@@ -707,7 +982,8 @@
       }
       ctx.fillStyle = kart.body;
       ctx.beginPath(); ctx.arc(1018, ry, 5, 0, Math.PI * 2); ctx.fill();
-      text(ctx, (i + 1) + '  ' + kart.name, 1030, ry + 0.5, 15,
+      text(ctx, (i + 1) + '  ' + kart.name +
+        (kart.trait ? ' · ' + kart.trait : ''), 1030, ry + 0.5, 13.5,
         kart.isPlayer ? '#ffd23f' : '#e8e2f5', 'left', kart.isPlayer ? 900 : 600);
       if (kart.finished) {
         text(ctx, 'FINISH', 1244, ry + 0.5, 12, '#9be15d', 'right', 900);
@@ -836,8 +1112,8 @@
     ctx.strokeStyle = 'rgba(255,190,92,0.4)';
     ctx.lineWidth = 1.6;
     roundRect(ctx, 286, 682, 708, 30, 15); ctx.stroke();
-    text(ctx, 'Arrows/WASD drive · Space item · Shift drift · R reset · P pause · M mute',
-      640, 698, 16, 'rgba(255,247,230,0.92)', 'center', 600);
+    text(ctx, 'Arrows/WASD drive · Space item · Shift drift · R reset · P pause · M mute · V shake',
+      640, 698, 15.5, 'rgba(255,247,230,0.92)', 'center', 600);
     panel(ctx, 1170, 232, 76, 40, 'rgba(23,18,51,0.6)');
     text(ctx, G.mode === 'pause' ? '▶' : '❚❚', 1208, 253, 20, '#fff7e6', 'center', 900);
     panel(ctx, 1082, 232, 76, 40, 'rgba(23,18,51,0.6)');
@@ -1014,14 +1290,15 @@
     ctx.restore();
 
     // Item legend so the tools read before the first box.
-    var legendX = 640 - (LK.ITEM_KEYS.length * 206) / 2;
+    var legendGap = 178;
+    var legendX = 640 - (LK.ITEM_KEYS.length * legendGap) / 2;
     LK.ITEM_KEYS.forEach(function (key, i) {
-      var lx = legendX + i * 206 + 24;
-      LK.drawItemIcon(ctx, key, lx, 634, 36);
-      text(ctx, LK.ITEMS[key].label, lx + 27, 634, 15, '#fff7e6', 'left', 800);
+      var lx = legendX + i * legendGap + 22;
+      LK.drawItemIcon(ctx, key, lx, 634, 34);
+      text(ctx, LK.ITEMS[key].label, lx + 25, 634, 13.5, '#fff7e6', 'left', 800);
     });
-    text(ctx, 'Arrows / WASD drive · Space use item · Shift drift · C cup · 1/2/3 difficulty · P pause · M mute · Enter start',
-      640, 678, 16.5, 'rgba(255,247,230,0.85)', 'center', 600);
+    text(ctx, 'Arrows / WASD drive · Space item · Shift drift · C cup · 1/2/3 difficulty · P pause · M mute · V shake · Enter start',
+      640, 678, 15.5, 'rgba(255,247,230,0.85)', 'center', 600);
   };
 
   // ---------- countdown, pause, finish ----------
@@ -1100,7 +1377,7 @@
   LK.drawPause = function (ctx, G) {
     ctx.fillStyle = 'rgba(16,10,40,0.62)';
     ctx.fillRect(0, 0, LK.VIEW_W, LK.VIEW_H);
-    panel(ctx, 430, 170, 420, 380, 'rgba(23,18,51,0.92)');
+    panel(ctx, 400, 132, 480, 486, 'rgba(23,18,51,0.92)');
     outlinedText(ctx, 'PAUSED', 640, 228, 52, '#ffd23f');
     text(ctx, G.track.name + ' · Lap ' +
       Math.min(G.karts.find(function (k) { return k.isPlayer; }).lap, LK.TOTAL_LAPS) +
@@ -1117,7 +1394,17 @@
         25, '#fff7e6', 'center', 800);
     });
     text(ctx, 'Arrows/WASD drive · Space item · Shift drift (hold for MAX tier)',
-      640, 528, 15, 'rgba(255,247,230,0.8)', 'center', 600);
+      640, 530, 15, 'rgba(255,247,230,0.8)', 'center', 600);
+    // The systems a new racer meets mid-race, in one breath:
+    // ghost pace, sector splits, rival personalities, toggles.
+    text(ctx, '👻 Your best lap replays as a ghost · S1–S3 splits vs your best sectors',
+      640, 554, 13.5, 'rgba(191,227,255,0.9)', 'center', 700);
+    text(ctx, 'Rivals race their personalities — Drifter, Gambler, Guardian, Rookie…',
+      640, 574, 13.5, 'rgba(255,214,242,0.9)', 'center', 700);
+    text(ctx, 'M sound ' + (LK.audio.muted ? 'off' : 'on') +
+      ' · V screen shake ' + (G.shakeEnabled === false ? 'off' : 'on') +
+      ' · Final lap: nightfall + headlights',
+      640, 594, 13.5, 'rgba(255,247,230,0.8)', 'center', 700);
   };
 
   // Results text for one kart: a real finish time once crossed,
@@ -1261,7 +1548,8 @@
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 2;
       ctx.stroke();
-      text(ctx, kart.name + (kart.isPlayer ? ' (you)' : ''), 868, ry, 23,
+      text(ctx, kart.name + (kart.isPlayer ? ' (you)' : '') +
+        (kart.trait && !kart.isPlayer ? ' · ' + kart.trait : ''), 868, ry, 20,
         kart.isPlayer ? '#ffd23f' : '#fff7e6', 'left', 800);
       if (G.cup) {
         var haul = G.cup.lastPoints ? (G.cup.lastPoints[kart.racerIndex] || 0) : 0;

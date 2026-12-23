@@ -17,7 +17,7 @@
     trackIndex: 0,
     colourIndex: 0,
     track: null,
-    karts: [], boxes: [], traps: [], planes: [], particles: [],
+    karts: [], boxes: [], traps: [], planes: [], crackers: [], particles: [],
     standings: [],
     rng: LK.makeRng(987654321),
     time: 0, raceTime: 0, countdown: 0, lastBeep: 99, startRev: 0,
@@ -36,7 +36,16 @@
     newAchievements: [],
     posToast: '', posToastTime: 0, posToastGood: true,
     prevPosition: 5, posCooldown: 0,
-    fireworkTimer: 0
+    fireworkTimer: 0,
+    // Best-lap ghost + sector splits (per circuit, localStorage)
+    // and the screen-shake feel toggle (V, persisted).
+    ghost: null, ghostRecording: [], ghostSampleTimer: 0,
+    ghostBeaten: false, ghostArmed: false, ghostStart: null,
+    ghostPrevProgress: null,
+    sector: 0, sectorStart: 0, sectorBest: [null, null, null],
+    sectorValid: false,
+    sectorDelta: null, sectorDeltaSector: -1, sectorDeltaTime: 0,
+    shake: 0, shakeEnabled: true
   };
   G.track = G.tracks[0];
   LK.G = G;
@@ -63,6 +72,120 @@
     } catch (err) { /* private mode: the podium still shows the lap */ }
     G.bestLapStored = storedBestLap();
   }
+
+  // ---- best-lap ghost & sector splits (localStorage) ----
+  // Your fastest lap on each circuit is kept as a sampled trace
+  // (position + heading every 0.12 s) and replayed as a
+  // translucent ghost kart, aligned to lap time. The player
+  // starts on the grid behind the line, so the ghost clock only
+  // arms when the kart first crosses the line (ghostArmed /
+  // ghostStart, like the sector clock): the grid-to-line run is
+  // never recorded, a first lap stores as a true line-to-line
+  // lap, and on lap one the stored ghost only appears once you
+  // cross the line, offset by your time to reach it.
+  // The lap is split into three sectors; crossing a sector line
+  // shows the split against your stored best sector. Both are
+  // best-effort: private mode simply races without a ghost.
+  function loadGhost() {
+    try {
+      var raw = window.localStorage.getItem('lantern-kart-ghost-' + G.track.def.id);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.samples || parsed.samples.length < 8 ||
+          !(parsed.time > 3)) return null;
+      return parsed;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function loadSectorBest() {
+    try {
+      var raw = window.localStorage.getItem('lantern-kart-sectors-' + G.track.def.id);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && parsed.length === 3) return parsed;
+    } catch (err) { /* fall through to empty splits */ }
+    return [null, null, null];
+  }
+
+  function saveSectorBest() {
+    try {
+      window.localStorage.setItem('lantern-kart-sectors-' + G.track.def.id,
+        JSON.stringify(G.sectorBest));
+    } catch (err) { /* private mode: splits live for this visit */ }
+  }
+
+  // Called from karts.js the frame the player crosses the line
+  // with the completed lap time. That lapTime counts from GO on
+  // lap one (lapStart is 0 on the grid, behind the line), so the
+  // ghost uses its own line-to-line clock instead: ghostStart
+  // is when this lap crossed the line, and only a recording
+  // armed at the line can be stored. A faster line-to-line lap
+  // replaces the stored ghost (and only beating a stored ghost
+  // that way counts for Ghost Chaser); either way the trace
+  // resets so the new lap records from this crossing.
+  function handlePlayerLap(lapTime) {
+    var recording = G.ghostRecording || [];
+    var ghostTime = G.ghostArmed && G.ghostStart != null
+      ? G.raceTime - G.ghostStart : null;
+    if (ghostTime > 3 && recording.length >= 8 &&
+        (!G.ghost || ghostTime < G.ghost.time)) {
+      if (G.ghost && ghostTime < G.ghost.time) {
+        G.ghostBeaten = true;
+        if (G.raceStats) G.raceStats.ghostBeaten = true;
+        G.banner = 'Ghost beaten! New best lap ' + LK.formatTime(ghostTime);
+        G.bannerTime = 2;
+      }
+      G.ghost = { time: ghostTime, samples: recording };
+      try {
+        window.localStorage.setItem('lantern-kart-ghost-' + G.track.def.id,
+          JSON.stringify(G.ghost));
+      } catch (err) { /* trace too big / private: ghost still races */ }
+    }
+    G.ghostRecording = [];
+    G.ghostSampleTimer = 0;
+    G.ghostArmed = true;
+    G.ghostStart = G.raceTime;
+    // The line is also the sector-3 boundary — but only close
+    // it if sector 3 was entered forwards at its own line.
+    if (G.sector === 2 && G.sectorValid) closeSector(2, G.raceTime);
+    G.sector = 0;
+    G.sectorStart = G.raceTime;
+    G.sectorArmed = true;
+    G.sectorValid = true;
+  }
+
+  // Close out sector `index` at race time `now`: compare with
+  // the stored best, keep the faster, and arm the HUD delta.
+  function closeSector(index, now) {
+    var duration = now - G.sectorStart;
+    if (!(duration > 0.5)) return;
+    var best = G.sectorBest[index];
+    G.sectorDelta = best == null ? null : duration - best;
+    G.sectorDeltaSector = index;
+    G.sectorDeltaTime = 2.6;
+    if (best == null || duration < best) {
+      G.sectorBest[index] = duration;
+      saveSectorBest();
+    }
+    if (G.sectorDelta != null && LK.audio.sector) {
+      LK.audio.sector(G.sectorDelta < 0);
+    }
+  }
+
+  // Screen shake is a feel toggle (V), remembered like difficulty.
+  try {
+    G.shakeEnabled = window.localStorage.getItem('lantern-kart-shake') !== 'off';
+  } catch (err) { G.shakeEnabled = true; }
+
+  function setShakeEnabled(on) {
+    G.shakeEnabled = !!on;
+    if (!on) G.shake = 0;
+    try {
+      window.localStorage.setItem('lantern-kart-shake', on ? 'on' : 'off');
+    } catch (err) { /* private mode: this visit only */ }
+  }
+  LK.setShakeEnabled = setShakeEnabled;
 
   // ---- profile & achievements (localStorage, best-effort) ----
   function loadProfile() {
@@ -160,7 +283,9 @@
       'perfect-start': !!stats.perfectStart,
       'slipstream-ace': (stats.slipstreams || 0) >= 2,
       'drift-combo': (stats.maxCombo || 0) >= 3,
-      'golden-touch': (stats.starHits || 0) >= 1
+      'golden-touch': (stats.starHits || 0) >= 1,
+      'firecracker': (stats.crackerHits || 0) >= 1,
+      'ghost-chaser': !!stats.ghostBeaten
     };
     G.newAchievements = [];
     LK.ACHIEVEMENTS.forEach(function (ach) {
@@ -189,8 +314,26 @@
     state.wrongWayTimer = 0;
     state.finishDelay = 0;
     state.bestLapStored = storedBestLap();
+    state.ghost = loadGhost();
+    state.ghostRecording = [];
+    state.ghostSampleTimer = 0;
+    state.ghostBeaten = false;
+    state.ghostArmed = false;
+    state.ghostStart = null;
+    state.ghostPrevProgress = null;
+    state.onPlayerLap = handlePlayerLap;
+    state.sector = 0;
+    state.sectorStart = 0;
+    state.sectorArmed = false;
+    state.sectorValid = false;
+    state.sectorBest = loadSectorBest();
+    state.sectorDelta = null;
+    state.sectorDeltaSector = -1;
+    state.sectorDeltaTime = 0;
+    state.shake = 0;
     state.raceStats = { spins: 0, driftBoosts: 0, shortcut: false, hitsCaused: 0,
-      inkHits: 0, perfectStart: false, slipstreams: 0, maxCombo: 0, starHits: 0 };
+      inkHits: 0, perfectStart: false, slipstreams: 0, maxCombo: 0, starHits: 0,
+      crackerHits: 0, ghostBeaten: false };
     state.newAchievements = [];
     state.posToast = '';
     state.posToastTime = 0;
@@ -334,6 +477,12 @@
         LK.audio.setMuted(!LK.audio.muted);
         return;
       }
+      if (code === 'KeyV') {
+        setShakeEnabled(!G.shakeEnabled);
+        G.banner = G.shakeEnabled ? 'Screen shake on' : 'Screen shake off';
+        G.bannerTime = 1.2;
+        return;
+      }
       if (G.mode === 'title') {
         if (code === 'Enter' || code === 'Space') startRace(false);
         if (code === 'KeyC') G.cupMode = !G.cupMode;
@@ -454,6 +603,67 @@
     LK.updateKarts(G, dt, controls);
     LK.updateItems(G, dt);
 
+    // Ghost trace: sample the player's lap so a faster lap can
+    // become the ghost everyone (you) chases next time. The
+    // recording arms at the start line, not at GO: the grid
+    // slot sits behind the line, and recording from GO would
+    // store a first lap padded with the grid-to-line run and
+    // replay it offset from every later lap. The crossing time
+    // is interpolated between frames so the first sample sits
+    // on the line. Capped so a very slow lap cannot bloat
+    // localStorage.
+    if (!me.finished && !G.ghostArmed && me.progress > 0) {
+      var prevProgress = G.ghostPrevProgress;
+      var crossFrac = prevProgress != null && prevProgress <= 0 &&
+          me.progress > prevProgress
+        ? (0 - prevProgress) / (me.progress - prevProgress) : 1;
+      G.ghostArmed = true;
+      G.ghostStart = G.raceTime - dt * (1 - crossFrac);
+      G.ghostSampleTimer = 0;
+    }
+    G.ghostPrevProgress = me.progress;
+    if (!me.finished && G.ghostArmed) {
+      G.ghostSampleTimer -= dt;
+      if (G.ghostSampleTimer <= 0 && G.ghostRecording.length < 900) {
+        G.ghostSampleTimer = 0.12;
+        G.ghostRecording.push([
+          Math.round((G.raceTime - G.ghostStart) * 100) / 100,
+          Math.round(me.x), Math.round(me.y),
+          Math.round(me.angle * 1000) / 1000
+        ]);
+      }
+    }
+    // Sector splits: three per lap by track fraction. Only
+    // forward crossings close a sector (the line itself is
+    // closed by the lap hook). Pressing R does not restart the
+    // clock — a reset keeps your progress, so the time it costs
+    // counts in the split. Reversing back into a sector or
+    // jumping into one mid-way invalidates that sector instead
+    // of faking a split: the next forward crossing re-arms
+    // cleanly without closing or storing anything.
+    G.sectorDeltaTime = Math.max(0, G.sectorDeltaTime - dt);
+    if (!me.finished && me.progress > 0) {
+      // Sector 1's clock starts at the line, not on the grid,
+      // so lap one's split compares fairly with later laps.
+      if (!G.sectorArmed) {
+        G.sectorArmed = true;
+        G.sectorStart = G.ghostStart != null ? G.ghostStart : G.raceTime;
+        G.sectorValid = true;
+      }
+      var len = G.track.length;
+      var frac = (((me.progress % len) + len) % len) / len;
+      var sectorNow = Math.min(2, Math.floor(frac * 3));
+      if (sectorNow !== G.sector) {
+        var forward = sectorNow === G.sector + 1;
+        if (forward && G.sectorValid && G.raceTime > 2) {
+          closeSector(G.sector, G.raceTime);
+        }
+        G.sector = sectorNow;
+        G.sectorStart = G.raceTime;
+        G.sectorValid = forward;
+      }
+    }
+
     // Position-change toast: a gain chirps and pops by the standings,
     // a loss shows quietly. Cooldown keeps a tight pack from spamming.
     G.posCooldown = Math.max(0, G.posCooldown - dt);
@@ -541,6 +751,7 @@
       handlePresses(LK.input.takePresses());
       handleClick(LK.input.takeClick());
       G.bannerTime = Math.max(0, G.bannerTime - dt);
+      G.shake = Math.max(0, (G.shake || 0) - dt * 2.2);
       if (G.mode === 'countdown') updateCountdown(dt);
       else if (G.mode === 'race') updateRace(dt);
       else if (G.mode === 'finish') updateFinish(dt);

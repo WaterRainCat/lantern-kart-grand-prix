@@ -1,8 +1,9 @@
 // items.js — festival items: boxes, the draw table, and every effect.
 // Boost Chili (flame boost), Bubble Trap (dropped spinner), Paper
 // Plane (homing hit on the kart ahead), Shield Lantern (eats one
-// hit), Ink Slick (a lingering puddle that steals all grip) and
-// the Golden Lantern (brief invincible glow that spins on touch).
+// hit), Ink Slick (a lingering puddle that steals all grip), the
+// Golden Lantern (brief invincible glow that spins on touch) and
+// the Firecracker (tossed ahead; its bang spins the whole ring).
 // The draw table tilts by position, so items make comebacks:
 // leaders mostly draw defence, trailing racers draw speed and planes.
 (function () {
@@ -15,6 +16,7 @@
     });
     G.traps = [];
     G.planes = [];
+    G.crackers = [];
     G.particles = [];
   };
 
@@ -29,7 +31,10 @@
       slick: 18 - 6 * t,
       // The Golden Lantern is the comeback jackpot: almost never
       // for the leader, a real hope from the back of the field.
-      star: 2 + 15 * t
+      star: 2 + 15 * t,
+      // Firecracker: a pack weapon, so it favours the middle
+      // and back where rivals are actually bunched in the ring.
+      cracker: 8 + 16 * t
     };
   }
 
@@ -72,6 +77,7 @@
     if (owner && owner.isPlayer && !kart.isPlayer && G.raceStats) G.raceStats.hitsCaused++;
     if (kart.isPlayer) {
       LK.audio.hit();
+      if (G.shakeEnabled !== false) G.shake = Math.max(G.shake || 0, 0.7);
       G.banner = sourceLabel || 'You spun out!';
       G.bannerTime = 1.6;
     }
@@ -155,6 +161,26 @@
         G.banner = '★ GOLDEN LANTERN! ★';
         G.bannerTime = 1.4;
         if (LK.audio.star) LK.audio.star();
+      }
+    } else if (key === 'cracker') {
+      // Tossed ahead with the kart's own momentum: it skids to
+      // a stop in the racing line and the fuse does the rest.
+      // The pink ring always shows the full blast radius (the
+      // inner gold ring counts the fuse down), so everyone in
+      // the pink gets a fair chance to brake or steer clear.
+      G.crackers = G.crackers || [];
+      G.crackers.push({
+        x: kart.x + Math.cos(kart.angle) * 40,
+        y: kart.y + Math.sin(kart.angle) * 40,
+        vx: kart.vx + Math.cos(kart.angle) * LK.KART.crackerThrow,
+        vy: kart.vy + Math.sin(kart.angle) * LK.KART.crackerThrow,
+        angle: kart.angle, fuse: LK.KART.crackerFuse,
+        owner: kart, phase: G.rng() * 6
+      });
+      if (kart.isPlayer) {
+        G.banner = 'Firecracker lit — clear the ring!';
+        G.bannerTime = 1.2;
+        if (LK.audio.fuse) LK.audio.fuse();
       }
     }
     return true;
@@ -264,6 +290,60 @@
         }
       }
       return true;
+    });
+
+    // Firecrackers skid, spark, then bang: every rival still
+    // inside the pink ring (crackerRadius, exactly as drawn)
+    // spins once (shield and Golden Lantern rules apply
+    // through hitKart), the thrower never does.
+    G.crackers = (G.crackers || []).filter(function (cracker) {
+      cracker.fuse -= dt;
+      cracker.x += cracker.vx * dt;
+      cracker.y += cracker.vy * dt;
+      cracker.vx *= Math.exp(-2.6 * dt);
+      cracker.vy *= Math.exp(-2.6 * dt);
+      cracker.angle += dt * 7;
+      if (G.rng() < 0.85) {
+        LK.spawnSmoke(G, cracker.x, cracker.y - 14,
+          G.rng() < 0.5 ? 'rgba(255,210,63,0.95)' : 'rgba(255,120,80,0.95)');
+      }
+      if (cracker.fuse > 0) return true;
+      var radius = LK.KART.crackerRadius;
+      var caught = 0;
+      G.karts.forEach(function (kart) {
+        if (kart === cracker.owner || kart.finished) return;
+        var dx = kart.x - cracker.x, dy = kart.y - cracker.y;
+        if (dx * dx + dy * dy > radius * radius) return;
+        var shielded = kart.shield;
+        if (LK.hitKart(G, kart, 'Firecracker bang! You spun once.', cracker.owner) &&
+            !shielded && kart.starTime <= 0) caught++;
+      });
+      // The bang itself: three coloured bursts and a gold ring
+      // of sparks at exactly the radius that counted.
+      ['#ff4d6d', '#ffd23f', '#7fd8ff'].forEach(function (colour) {
+        LK.spawnBurst(G, cracker.x, cracker.y, colour, 22, 280);
+      });
+      for (var ring = 0; ring < 26; ring++) {
+        var ra = ring / 26 * Math.PI * 2;
+        G.particles.push({
+          x: cracker.x + Math.cos(ra) * radius * 0.82,
+          y: cracker.y + Math.sin(ra) * radius * 0.82,
+          vx: Math.cos(ra) * 120, vy: Math.sin(ra) * 120,
+          life: 0, maxLife: 0.5, size: 5, colour: '#ffe98a'
+        });
+      }
+      if (LK.audio.cracker) LK.audio.cracker();
+      if (cracker.owner && cracker.owner.isPlayer) {
+        if (G.shakeEnabled !== false) G.shake = Math.max(G.shake || 0, 0.45);
+        if (caught > 0 && G.raceStats) {
+          G.raceStats.crackerHits = (G.raceStats.crackerHits || 0) + caught;
+          G.banner = caught > 1
+            ? 'Festival bang! ' + caught + ' rivals spun!'
+            : 'Festival bang! Rival spun!';
+          G.bannerTime = 1.5;
+        }
+      }
+      return false;
     });
 
     G.particles = G.particles.filter(function (p) {

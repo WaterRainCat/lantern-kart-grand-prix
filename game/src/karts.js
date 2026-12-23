@@ -21,6 +21,7 @@
       return {
         racerIndex: racerIndex,
         name: racer.name,
+        trait: racer.trait || '',
         isPlayer: racerIndex === 0,
         body: colours.body, trim: colours.trim, helmet: colours.helmet,
         x: slot.x, y: slot.y, angle: slot.angle,
@@ -42,12 +43,19 @@
         bumpCooldown: 0, exhaustTimer: 0,
         ai: {
           skill: racer.skill,
+          // Personality (config.js): style numbers, never pace.
+          // Miso drifts at every bend, Plum always takes the
+          // dirt, Basil guards the line, Yuki sits on items.
+          lineAmp: racer.lineAmp == null ? 38 : racer.lineAmp,
+          driftEager: racer.drift == null ? 0.5 : racer.drift,
+          itemPatience: racer.items == null ? 1 : racer.items,
+          guard: racer.guard == null ? 34 : racer.guard,
           offsetPhase: G.rng() * Math.PI * 2,
           offsetFreq: 0.25 + G.rng() * 0.3,
           reaction: 0.15 + G.rng() * 0.45,
           itemDelay: 0,
-          shortcutFan: G.rng() < 0.45,
-          wobble: (G.rng() - 0.5) * 0.02,
+          shortcutFan: G.rng() < (racer.shortcut == null ? 0.45 : racer.shortcut),
+          wobble: (G.rng() - 0.5) * 2 * (racer.wobble == null ? 0.01 : racer.wobble),
           progressMark: -9999,
           stuckTimer: 0
         }
@@ -101,10 +109,15 @@
     // the two diverge, and aiming from progress puts the target
     // behind the kart, which then circles until the stuck-reset.
     var along = kart.prevAlong;
-    var offset = Math.sin(G.raceTime * ai.offsetFreq + ai.offsetPhase) * 38;
-    // Step aside for a kart directly ahead instead of ramming it.
+    // Personality shows in the line itself: Sora threads the
+    // centreline, Yuki wanders wide, Plum hunts the edges.
+    var offset = Math.sin(G.raceTime * ai.offsetFreq + ai.offsetPhase) * ai.lineAmp;
+    // Step aside for a kart directly ahead instead of ramming it;
+    // guardians and chargers step wider, rookies barely move.
     var ahead = LK.kartAhead(G, kart);
-    if (ahead && ahead.progress - kart.progress < 90) offset += (kart.x < ahead.x ? -34 : 34);
+    if (ahead && ahead.progress - kart.progress < 90) {
+      offset += (kart.x < ahead.x ? -ai.guard : ai.guard);
+    }
 
     var target;
     var sc = G.track.shortcut;
@@ -175,7 +188,10 @@
       steer: steer,
       gas: kart.speed < targetSpeed,
       brake: kart.speed > targetSpeed + 46,
-      drift: Math.abs(steer) > 0.78 && kart.speed > 265 && bend > 0.55
+      // Drift eagerness is personality: Miso throws the kart
+      // sideways early and often, Sora and Yuki keep it tidy.
+      drift: Math.abs(steer) > 0.92 - ai.driftEager * 0.28 &&
+        kart.speed > 300 - ai.driftEager * 70 && bend > 0.72 - ai.driftEager * 0.34
     };
 
     // Item brain: shield at once, plane when someone is in range,
@@ -191,12 +207,22 @@
       // Golden Lantern: light it when there is someone to hunt
       // down, or on a straight where the glow is pure pace.
       else if (kart.item === 'star') use = (ahead && ahead.progress - kart.progress < 700) || bend < 0.3;
+      // Firecracker: lob it when a rival is close enough ahead
+      // to still be in the ring when the fuse burns down, or
+      // when the pack is bunched right behind.
+      else if (kart.item === 'cracker') {
+        use = (ahead && ahead.progress - kart.progress > 90 &&
+               ahead.progress - kart.progress < 430) ||
+              (behind && kart.progress - behind.progress < 150) || ai.itemDelay < -3;
+      }
       if (use && ai.itemDelay <= 0) {
         LK.useItem(G, kart);
-        ai.itemDelay = 1 + G.rng() * 2;
+        ai.itemDelay = (1 + G.rng() * 2) * ai.itemPatience;
       }
     } else {
-      ai.itemDelay = 0.8 + G.rng() * 2.2;
+      // Item patience is personality too: Pudding the Trickster
+      // fires almost at once, Yuki the Rookie forgets the slot.
+      ai.itemDelay = (0.8 + G.rng() * 2.2) * ai.itemPatience;
     }
     return controls;
   }
@@ -410,10 +436,20 @@
       if (kart.bestLap == null || kart.lastLap < kart.bestLap) kart.bestLap = kart.lastLap;
       kart.lapStart = G.raceTime;
       kart.lap = lapNow;
-      if (kart.isPlayer && lapNow <= LK.TOTAL_LAPS) {
-        G.banner = lapNow === LK.TOTAL_LAPS ? 'Final lap!' : 'Lap ' + lapNow + ' of ' + LK.TOTAL_LAPS;
-        G.bannerTime = 1.8;
-        LK.audio.lap();
+      if (kart.isPlayer) {
+        // Ghost recording + sector bookkeeping live in main.js;
+        // it needs the completed lap time before the next lap's
+        // recording starts overwriting the trace.
+        if (G.onPlayerLap) G.onPlayerLap(kart.lastLap);
+        // A longer banner from the lap hook (ghost beaten)
+        // outranks the plain lap call for this crossing.
+        if (lapNow <= LK.TOTAL_LAPS && !(G.bannerTime > 1.9)) {
+          G.banner = lapNow === LK.TOTAL_LAPS
+            ? 'Final lap — festival nightfall, headlights on!'
+            : 'Lap ' + lapNow + ' of ' + LK.TOTAL_LAPS;
+          G.bannerTime = 1.8;
+          LK.audio.lap();
+        }
       }
     }
     if (!kart.finished && kart.progress >= LK.TOTAL_LAPS * len) {
@@ -474,6 +510,7 @@
           b.vx += nx * impulse; b.vy += ny * impulse;
           if ((a.isPlayer || b.isPlayer) && G.karts[0].bumpCooldown <= 0) {
             LK.audio.bump();
+            if (G.shakeEnabled !== false) G.shake = Math.max(G.shake || 0, 0.35);
             G.karts.forEach(function (k) { if (k.isPlayer) k.bumpCooldown = 0.25; });
           }
           LK.spawnBurst(G, (a.x + b.x) / 2, (a.y + b.y) / 2, '#ffffff', 5, 90);

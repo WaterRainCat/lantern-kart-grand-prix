@@ -5,8 +5,10 @@
 // Together they tour the game: cup round one on the harbour grid
 // with the rocket-start needle in the sweet zone, a snowy final-lap
 // MAX-tier drift combo in a rival's slipstream past an ink slick
-// (Golden Lantern in the slot, the kart ahead already glowing),
-// the pine shortcut gamble, and the Festival Cup final podium.
+// (Golden Lantern in the slot, the kart ahead already glowing,
+// the best-lap ghost ahead and a green sector split on the HUD
+// as nightfall headlights come on), the pine shortcut gamble
+// beside a lit firecracker's danger ring, and the cup podium.
 (function () {
   'use strict';
   var LK = window.LK;
@@ -34,6 +36,22 @@
   }
   function rival(G, racerIndex) {
     return G.karts.find(function (k) { return k.racerIndex === racerIndex; });
+  }
+
+  // A stored best-lap ghost for the shot scenes, built from
+  // real centreline points at racing pace so the translucent
+  // kart sits exactly where a recorded trace would put it:
+  // `ahead` px in front of the player at lap time `elapsed`.
+  function placeGhost(G, baseAlong, lateral, elapsed, ghostTime, ahead) {
+    var samples = [];
+    for (var t = 0; t <= ghostTime; t += 0.2) {
+      var point = LK.pointAt(G.track,
+        baseAlong + ahead + (t - elapsed) * 365, lateral);
+      samples.push([Math.round(t * 100) / 100,
+        Math.round(point.x), Math.round(point.y),
+        Math.round(point.angle * 1000) / 1000]);
+    }
+    G.ghost = { time: ghostTime, samples: samples };
   }
 
   // Cover shot: the full grid under the FINISH gantry, countdown
@@ -83,6 +101,15 @@
     me.steerVisual = -0.8;
     me.bestLap = 12.4;
     me.lastLap = 12.9;
+    // Best-lap ghost just ahead at this lap time, and a green
+    // S1 split still on the HUD: the pace systems in one frame.
+    me.lapStart = G.raceTime - 8.2;
+    placeGhost(G, base, -52, 8.2, 12.4, 72);
+    G.sector = 1;
+    G.sectorBest = [4.31, 4.02, 4.07];
+    G.sectorDelta = -0.34;
+    G.sectorDeltaSector = 0;
+    G.sectorDeltaTime = 2.6;
     // Rainbow MAX-tier drift smoke trailing behind the kart.
     var rainbow = ['rgba(255,110,160,0.92)', 'rgba(255,190,80,0.92)',
       'rgba(150,230,140,0.92)', 'rgba(120,200,255,0.92)', 'rgba(200,150,255,0.92)'];
@@ -147,11 +174,21 @@
     me.surface = 'dirt';
     me.prevSurface = 'dirt';
     me.sampleHint = LK.nearestOnTrack(G.track, me.x, me.y).index;
-    // The paper plane is already away, so the slot is empty.
-    me.item = null;
+    // The paper plane is already away; the shortcut box paid
+    // out a fresh Firecracker, ready in the slot.
+    me.item = 'cracker';
     me.shield = true;
     me.bestLap = 13.2;
     me.lastLap = 13.6;
+    // Ghost on the paved line beside the shortcut, red S2
+    // split on the HUD — the gamble measured against pace.
+    me.lapStart = G.raceTime - 7.4;
+    placeGhost(G, me.prevAlong, -52, 7.4, 13.2, 75);
+    G.sector = 2;
+    G.sectorBest = [4.42, 4.35, 4.43];
+    G.sectorDelta = 0.28;
+    G.sectorDeltaSector = 1;
+    G.sectorDeltaTime = 2.6;
     // Leader on the paved hairpin, just ahead on progress.
     var leader = rival(G, 1);
     leader.speed = 350;
@@ -179,8 +216,18 @@
     // And an ink slick guarding the paved line behind the chasers.
     var slickSpot = LK.pointAt(G.track, sc.fromAlong - 520, -30);
     G.traps.push({ kind: 'slick', x: slickSpot.x, y: slickSpot.y, owner: rival(G, 4), age: 3, phase: 0.6 });
+    // A rival's lit firecracker skidding on the paved hairpin
+    // ahead of the leader, pink blast ring at full radius with
+    // the gold fuse ring inside it — the paved line is mined,
+    // the dirt gamble looks better by the frame.
+    var crackerSpot = LK.pointAt(G.track, sc.fromAlong + span * 0.6, -26);
+    G.crackers.push({
+      x: crackerSpot.x, y: crackerSpot.y,
+      vx: 0, vy: 0, angle: crackerSpot.angle + 0.5, fuse: 0.42,
+      owner: rival(G, 2), phase: 1.9
+    });
     LK.updateRanking(G);
-    G.banner = 'Paper plane away!';
+    G.banner = 'Firecracker lit — clear the ring!';
     G.bannerTime = 1.8;
     G.camera = { x: me.x + 110, y: me.y + 6, zoom: 0.84 };
   }
@@ -223,8 +270,8 @@
     });
     LK.updateRanking(G);
     G.bestLapStored = 11.8;
-    G.newAchievements = [{ label: 'Cup Champion' }, { label: 'Combo Dancer' },
-      { label: 'Perfect Start' }];
+    G.newAchievements = [{ label: 'Cup Champion' }, { label: 'Festival Bang' },
+      { label: 'Ghost Chaser' }];
     var focus = LK.pointAt(G.track, 1180, 0);
     for (var c = 0; c < 130; c++) {
       G.particles.push({
